@@ -24,18 +24,22 @@ export function checkGlyphs(file: string, page: Root): void {
   function walk(node: Root | RootContent) {
     if (node.type === "text") check(node.value);
     if (node.type === "element") {
-      if (node.tagName === "script" || node.tagName === "style") return;
       for (const [name, value] of Object.entries(node.properties)) {
         if (typeof value !== "string") continue;
         if (name === "dataMail") {
           const { to, subject } = decodeMailTarget(value);
           check(to);
           check(subject);
+        } else if (name === "dataCfBeacon") {
+          // The analytics payload is JSON. Check its token without JSON syntax.
+          const { token } = JSON.parse(value) as { token: string };
+          check(token);
         } else if (name === "alt" || /^data[^a-z]/.test(name)) {
           // HAST normalizes data-* attributes to properties such as dataLead.
           check(value);
         }
       }
+      if (node.tagName === "script" || node.tagName === "style") return;
     }
     if ("children" in node) node.children.forEach(walk);
   }

@@ -171,7 +171,8 @@ owner reviews the three languages of every interface string before merge.
 The display's dot font (`src/receiver/font.ts`) maps typographic dashes,
 quotes and ellipses to ASCII. After rendering, `pnpm build` checks the text,
 image alt text and data attributes of every built HTML page, skipping script
-and style code and decoding the reply page's mail target. A missing glyph
+and style bodies. It decodes the reply page’s mail target and reads the
+analytics token from its JSON attribute. A missing glyph
 fails the build with the page, character, code point and nearby text. The check
 uses discovery's HTML parse and covers copy where it appears on the page.
 

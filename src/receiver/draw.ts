@@ -4,7 +4,7 @@
 // and grids that clip to rows or let content in by blocks. The display moves
 // only in whole cells and stepped time, so every effect steps.
 import { hash01 } from "./tube.ts";
-import { displayText } from "./font.ts";
+import { displayText, supplementaryAt } from "./font.ts";
 import { wrap, type Grid } from "./layout.ts";
 
 /** `text` cut to `width` cells with an ellipsis. */
@@ -104,9 +104,19 @@ export function clip(
     put(col, row, text, brightness, target, options) {
       if (row < top || row > bottom) return;
       if (p >= 1) return grid.put(col, row, text, brightness, target, options);
-      for (let i = 0; i < text.length; i++)
-        if (shown(col + i, row))
-          grid.put(col + i, row, text[i]!, brightness, target, options);
+      for (let i = 0; i < text.length; i++) {
+        if (!shown(col + i, row)) continue;
+        const supplementary =
+          options?.supplementary ?? supplementaryAt(text, i);
+        grid.put(
+          col + i,
+          row,
+          text[i]!,
+          brightness,
+          target,
+          supplementary ? { ...options, supplementary } : options,
+        );
+      }
     },
     region(c0, c1, row, target) {
       if (row >= top && row <= bottom) grid.region(c0, c1, row, target);
@@ -133,7 +143,7 @@ export function bigText(
   { p, seed = 0 }: { p?: number; seed?: number } = {},
 ) {
   for (let i = 0; i < text.length; i++) {
-    const g = grid.glyph(text[i]!);
+    const g = grid.glyph(supplementaryAt(text, i) ?? text[i]!);
     for (let col = 0; col < 5; col++)
       for (let row = 0; row < 7; row++) {
         if (!((g[col]! >> row) & 1)) continue;

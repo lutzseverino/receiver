@@ -435,13 +435,13 @@ test("inspection reports the characters drawn with the fallback glyph", async ()
   await tab.evaluate(() => {
     const message = document.querySelector("textarea")!;
     message.focus();
-    message.value = "A ☃ and another ☃";
+    message.value = "A 😀 and another 😀";
     message.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const state = await inspect(tab, { allowGlyphFallbacks: true });
   assert.ok(state);
-  assert.ok(state.rows.some((row) => row.includes("A ☃ and another ☃")));
-  assert.deepEqual(state.glyphFallbacks, ["☃"]);
+  assert.ok(state.rows.some((row) => row.includes("A 😀 and another 😀")));
+  assert.deepEqual(state.glyphFallbacks, ["😀"]);
   await tab.close();
 });
 

@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { fromHtml } from "hast-util-from-html";
 import { encodeMailTarget } from "../src/lib/email.ts";
 import { checkGlyphs } from "../src/lib/glyph-coverage.ts";
-import { displayText, uncovered } from "../src/receiver/font.ts";
+import { bigText } from "../src/receiver/draw.ts";
+import { displayText, glyph, uncovered } from "../src/receiver/font.ts";
 import { builtSite, FIXTURE_POSTS } from "./support/site.ts";
 
 test("typographic punctuation maps to ASCII", () => {
@@ -30,9 +31,33 @@ test("the font lacks emoji, tildes and braces", () => {
   assert.deepEqual(uncovered("a ~ {b} 😀 ~"), ["~", "{", "}", "😀"]);
 });
 
+test("large text reports one fallback for a supplementary character and keeps both cells", () => {
+  const fallbacks = new Set<string>();
+  const draw = (text: string) => {
+    const dots: number[][] = [];
+    bigText(
+      {
+        glyph: (ch) => glyph(ch, (missing) => fallbacks.add(missing)),
+        plot: (x, y, brightness) => dots.push([x, y, brightness]),
+      },
+      text,
+      2,
+      0,
+      0,
+      1,
+      { p: 0.6, seed: 1 },
+    );
+    return dots;
+  };
+  assert.deepEqual(draw("A😀B"), draw("A??B"));
+  assert.deepEqual([...fallbacks], ["😀"]);
+});
+
 test("parsed page text, alt and data values report missing glyphs with context", () => {
   const page = fromHtml(
-    `<script data-config='{"code":true}'>Unrendered {</script><style>Unrendered }</style>
+    `<script data-label="Script ☃ label">Unrendered {</script>
+    <style data-label="Style ☂ label">Unrendered }</style>
+    <script data-cf-beacon='{"token":"Beacon ♠ token"}'></script>
     <p data-lead="Lead &#x2192; here">A snowman &#9731; here</p>
     <img alt="An umbrella ☂ here">
     <button data-off="Toggle &#126; here" data-2="Status &clubs; here">Sound</button>
@@ -45,6 +70,9 @@ test("parsed page text, alt and data values report missing glyphs with context",
       assert.match(error.message, /es\/404\.html/);
       const problems = error.message.split("\n").slice(1);
       const expected = [
+        ['"☃" (U+2603)', "Script ☃ label"],
+        ['"☂" (U+2602)', "Style ☂ label"],
+        ['"♠" (U+2660)', "Beacon ♠ token"],
         ['"☃" (U+2603)', "A snowman ☃ here"],
         ['"→" (U+2192)', "Lead → here"],
         ['"☂" (U+2602)', "An umbrella ☂ here"],
