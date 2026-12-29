@@ -783,9 +783,20 @@ test("the receiver's JavaScript is under 80 KB gzipped", () => {
 test("with the display running, every page passes the WCAG 2.2 A and AA audit, and assistive technology gets the HTML layer, never the canvas", async () => {
   for (const file of site.pages)
     for (const width of [320, 1280]) {
-      const tab = await open(pagePath(file), { width });
+      const tab = await open(pagePath(file), {
+        width,
+        storage: { "receiver.plain": "on" },
+      });
       try {
-        await skipIntro(tab);
+        await tab.evaluate(() => {
+          const button = document.querySelector<HTMLButtonElement>(
+            '[data-control="display"]',
+          );
+          if (!button?.checkVisibility())
+            throw new Error("the DISPLAY control is not visible");
+          button.click();
+        });
+        await idle(tab);
       } catch (error) {
         const startup = await tab.evaluate(() => ({
           classes: document.documentElement.className,

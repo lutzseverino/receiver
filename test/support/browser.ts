@@ -55,6 +55,7 @@ export type View = {
 
 export class Browser {
   #process: ChildProcess;
+  #processClosed: Promise<void>;
   #profile: string;
   #socket: WebSocket;
   #next = 0;
@@ -69,10 +70,12 @@ export class Browser {
 
   private constructor(
     process: ChildProcess,
+    processClosed: Promise<void>,
     profile: string,
     socket: WebSocket,
   ) {
     this.#process = process;
+    this.#processClosed = processClosed;
     this.#profile = profile;
     this.#socket = socket;
     socket.addEventListener("message", (event) => {
@@ -112,6 +115,11 @@ export class Browser {
       ],
       { stdio: ["ignore", "ignore", "pipe"] },
     );
+    // Chromium subprocesses can inherit stderr and write to the profile
+    // after the launcher exits. Capture close before waiting for DevTools.
+    const processClosed = new Promise<void>((resolve) =>
+      child.once("close", () => resolve()),
+    );
     const endpoint = await new Promise<string>((resolve, reject) => {
       let output = "";
       const timer = setTimeout(
@@ -137,7 +145,7 @@ export class Browser {
       socket.addEventListener("open", resolve, { once: true });
       socket.addEventListener("error", reject, { once: true });
     });
-    return new Browser(child, profile, socket);
+    return new Browser(child, processClosed, profile, socket);
   }
 
   send(
@@ -229,13 +237,9 @@ export class Browser {
 
   async close() {
     this.#socket.close();
-    if (this.#process.exitCode === null && this.#process.signalCode === null) {
-      const exited = new Promise((resolve) =>
-        this.#process.once("exit", resolve),
-      );
+    if (this.#process.exitCode === null && this.#process.signalCode === null)
       this.#process.kill();
-      await exited;
-    }
+    await this.#processClosed;
     rmSync(this.#profile, { recursive: true, force: true });
   }
 }
