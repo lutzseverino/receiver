@@ -36,7 +36,7 @@ type Way = {
 type Portrait = { lit: Uint8Array; inside: Uint8Array; edge: Uint8Array };
 
 /** What the reply page's HTML carries. */
-function readReply(main: HTMLElement) {
+export function readReply(main: HTMLElement) {
   const text = textOf;
   const ways: Way[] = [...main.querySelectorAll(".addresses > div")].map(
     (way) => {
@@ -55,10 +55,7 @@ function readReply(main: HTMLElement) {
   const hint = main.querySelector<HTMLElement>(".hint");
   return {
     name: displayLabel(main.querySelector(".name")?.textContent),
-    words: [...main.querySelectorAll(":scope > p")]
-      .filter((p) => !p.matches(".name, .status"))
-      .map(text)
-      .filter(Boolean),
+    words: [...main.querySelectorAll("p[data-reply-words]")].map(text),
     ways,
     message: main.querySelector<HTMLTextAreaElement>("textarea"),
     send: main.querySelector<HTMLButtonElement>("[type=submit]"),
@@ -188,7 +185,7 @@ export function replyLayout(context: LayoutContext): ChannelLayout {
       entered = now;
       arrival = Infinity;
       observer?.disconnect();
-      const status = page.main.querySelector("[data-status]");
+      const { status } = readReply(page.main);
       statusText = status?.textContent ?? "";
       statusAt = -Infinity;
       if (status) {

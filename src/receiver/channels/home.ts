@@ -8,14 +8,9 @@
 import { CHANNELS } from "../../lib/channels.ts";
 import { bigWidth, clip, wrapText } from "../draw.ts";
 import { displayText, signal } from "../font.ts";
-import type {
-  ChannelLayout,
-  Grid,
-  LayoutContext,
-  Page,
-  Segment,
-} from "../layout.ts";
+import type { ChannelLayout, Grid, LayoutContext, Segment } from "../layout.ts";
 import { hash01, rng } from "../tube.ts";
+import { textOf, type Page } from "./common.ts";
 
 /** The reception effect's step while the visitor is around, and after
  * `IDLE_MS` milliseconds without input. */
@@ -109,6 +104,18 @@ function typeOps(typed: Typed, seed: number, between: number) {
   return { ops, end: at };
 }
 
+export function readHome(main: HTMLElement) {
+  return {
+    words: textOf(main.querySelector("h1"))
+      .toUpperCase()
+      .split(/\s+/)
+      .filter(Boolean),
+    log: [...main.querySelectorAll(".log p")].map(textOf),
+  };
+}
+
+type Home = ReturnType<typeof readHome>;
+
 export function homeLayout(context: LayoutContext): ChannelLayout {
   /** When the name landed, and when the log next comes on its own. */
   let landed: number | null = null;
@@ -120,29 +127,15 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
   let pinged = 0;
   let receiving = false;
 
-  const words = (page: Page) =>
-    displayText(page.main.querySelector("h1")?.textContent ?? "")
-      .trim()
-      .toUpperCase()
-      .split(" ")
-      .filter(Boolean);
-  const logTexts = (page: Page) =>
-    [...page.main.querySelectorAll(".log p")]
-      .map((p) => displayText(p.textContent ?? "").trim())
-      .filter(Boolean);
-
   /** The channels other than home, as one row of frequency and name that
    * wraps when narrow; each name is the channel's real link. */
-  function linkLines(width: number): Segment[][] {
-    const links = [
-      ...document.querySelectorAll<HTMLAnchorElement>("header nav a"),
-    ];
+  function linkLines(page: Page, width: number): Segment[][] {
     const lines: Segment[][] = [];
     let current: Segment[] = [];
     const length = (segments: Segment[]) =>
       segments.reduce((n, segment) => n + segment.text.length, 0);
-    CHANNELS.forEach((channel, i) => {
-      const link = links[i];
+    CHANNELS.forEach((channel) => {
+      const link = page.channelLink(channel.id);
       if (channel.id === "home" || !link) return;
       const item = [
         { text: `${channel.frequency} `, brightness: 0.4 },
@@ -163,13 +156,13 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
     return lines;
   }
 
-  function poster(grid: Grid, page: Page): Poster {
+  function poster(grid: Grid, page: Page, home: Home): Poster {
     const { cols, body } = grid;
     const W = cols * 5;
-    const links = linkLines(cols - 4);
+    const links = linkLines(page, cols - 4);
     const rLinks = body.bottom - links.length + 1;
     const n = rLinks - 1 - body.top;
-    const widest = words(page).reduce(
+    const widest = home.words.reduce(
       (a, b) => (b.length > a.length ? b : a),
       "",
     );
@@ -187,8 +180,7 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
   }
 
   /** The name, a page at a time, each dissolving into the next. */
-  function paintName(grid: Grid, page: Page, P: Poster, t: number) {
-    const pages = words(page);
+  function paintName(grid: Grid, pages: string[], P: Poster, t: number) {
     if (!pages.length) return;
     const durations =
       pages.length === PAGE_MS.length ? PAGE_MS : pages.map(() => 2000);
@@ -297,10 +289,15 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
 
   /** The log laid out as a block where the name is: every paragraph, small,
    * in capitals, as many lines as fit at `most`. */
-  function typedLog(grid: Grid, page: Page, P: Poster, whole = false): Typed {
+  function typedLog(
+    grid: Grid,
+    log: string[],
+    P: Poster,
+    whole = false,
+  ): Typed {
     const width = Math.min(grid.cols - 6, 46);
     const lines: { text: string; k: number }[] = [];
-    logTexts(page).forEach((text, k) =>
+    log.forEach((text, k) =>
       wrapText(text.toUpperCase(), width).forEach((line) =>
         lines.push({ text: line, k }),
       ),
@@ -397,10 +394,10 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
 
   /** The log's run at `now`: how visible the name is, 1 for fully, or
    * `null` once the log has gone. */
-  function paintRun(grid: Grid, page: Page, P: Poster, now: number) {
+  function paintRun(grid: Grid, log: string[], P: Poster, now: number) {
     if (!run) return null;
     if (!run.typed || run.cols !== grid.cols) {
-      run.typed = typedLog(grid, page, P);
+      run.typed = typedLog(grid, log, P);
       const { ops, end } = typeOps(run.typed, 11, 380);
       run.ops = ops;
       run.end = end;
@@ -461,11 +458,12 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
     },
     draw(grid, page, now) {
       landed ??= now;
-      const P = poster(grid, page);
+      const home = readHome(page.main);
+      const P = poster(grid, page, home);
       const body = clip(grid, grid.body.top, grid.body.bottom);
       if (grid.still) {
         // the log whole, where the name would be
-        const typed = typedLog(grid, page, P, true);
+        const typed = typedLog(grid, home.log, P, true);
         for (const c of typed.chars) drawChar(body, c, c.ch, 0.95);
         paintLinks(grid, P);
         return;
@@ -478,13 +476,13 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
         grid.saw("reception");
         reception(grid, P, t, k);
       }
-      const shown = paintRun(body, page, P, now);
+      const shown = paintRun(body, home.log, P, now);
       if (shown === null || shown > 0) {
         if (shown !== null && shown < 1) {
           P.p = (P.p ?? 1) * shown;
           P.seed ??= 41;
         }
-        paintName(body, page, P, t);
+        paintName(body, home.words, P, t);
       }
       paintLinks(grid, P);
     },
