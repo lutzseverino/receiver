@@ -18,8 +18,8 @@
     "ui:update": "node scripts/registry.mjs update",
     "ui:check": "node scripts/registry.mjs check",
     "i18n:source": "node scripts/translation-source.ts",
-    "test": "node --test --test-concurrency=1 test/*.test.ts",
-    "validate": "pnpm ui:check && pnpm check && pnpm lint && pnpm format:check && pnpm test && pnpm build"
+    "test": "node scripts/test.ts",
+    "validate": "pnpm run --no-bail \"/^(ui:check|check|lint|format:check)$/\" && pnpm test --build"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.5",

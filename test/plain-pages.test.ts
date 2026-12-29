@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { audit } from "./support/audit.ts";
-import { Browser } from "./support/browser.ts";
+import { Browser, type Tab } from "./support/browser.ts";
 import {
   builtSite,
   pagePath,
@@ -28,55 +28,67 @@ before(async () => {
 });
 after(() => browser?.close());
 
-test("every page reads whole without JavaScript, in the plain style, at every width", async () => {
-  for (const file of site.pages)
-    for (const width of WIDTHS) {
-      const tab = await browser.open(origin + pagePath(file), {
-        width,
-        javascript: false,
-      });
-      const layout = await tab.evaluate(() => {
-        const view = document.documentElement.clientWidth;
-        const cut = [...document.body.querySelectorAll("*")]
-          .filter((element) => {
-            const box = element.getBoundingClientRect();
-            return box.width > 0 && (box.left < -0.5 || box.right > view + 0.5);
-          })
-          .map((element) => element.outerHTML.slice(0, 80));
-        const h1 = document.querySelector("h1")!.getBoundingClientRect();
-        const style = getComputedStyle(document.body);
-        return {
-          overflow: document.documentElement.scrollWidth - view,
-          cut,
-          h1: h1.width > 0 && h1.height > 0,
-          background: style.backgroundColor,
-          color: style.color,
-        };
-      });
+// Keep the viewport and script policy for a whole pass. Each navigation
+// loads a fresh document at the target width, including a fresh JS realm
+// for the audit. Pages with their own scripts get separate tabs below.
+async function checkPages(
+  url: string,
+  widths: number[],
+  javascript: boolean,
+  check: (tab: Tab, where: string) => Promise<void>,
+) {
+  for (const width of widths) {
+    const tab = await browser.open("about:blank", { width, javascript });
+    try {
+      for (const file of site.pages) {
+        await tab.goto(url + pagePath(file));
+        await check(tab, `${file} at ${width} px`);
+      }
+    } finally {
       await tab.close();
-      const where = `${file} at ${width} px`;
-      assert.equal(layout.overflow, 0, `${where} scrolls sideways`);
-      assert.deepEqual(layout.cut, [], `${where} cuts elements off`);
-      assert.ok(layout.h1, `${where} shows its h1`);
-      // the display's colours: blue on near-black
-      assert.equal(layout.background, "rgb(5, 6, 7)", where);
-      assert.equal(layout.color, "rgb(120, 220, 255)", where);
     }
+  }
+}
+
+test("every page reads whole without JavaScript, in the plain style, at every width", async () => {
+  await checkPages(origin, WIDTHS, false, async (tab, where) => {
+    const layout = await tab.evaluate(() => {
+      const view = document.documentElement.clientWidth;
+      const cut = [...document.body.querySelectorAll("*")]
+        .filter((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width > 0 && (box.left < -0.5 || box.right > view + 0.5);
+        })
+        .map((element) => element.outerHTML.slice(0, 80));
+      const h1 = document.querySelector("h1")!.getBoundingClientRect();
+      const style = getComputedStyle(document.body);
+      return {
+        overflow: document.documentElement.scrollWidth - view,
+        cut,
+        h1: h1.width > 0 && h1.height > 0,
+        background: style.backgroundColor,
+        color: style.color,
+      };
+    });
+    assert.equal(layout.overflow, 0, `${where} scrolls sideways`);
+    assert.deepEqual(layout.cut, [], `${where} cuts elements off`);
+    assert.ok(layout.h1, `${where} shows its h1`);
+    // the display's colours: blue on near-black
+    assert.equal(layout.background, "rgb(5, 6, 7)", where);
+    assert.equal(layout.color, "rgb(120, 220, 255)", where);
+  });
 });
 
 test("every plain page, in every locale, passes the WCAG 2.2 A and AA audit", async () => {
-  for (const file of site.pages)
-    for (const width of [320, 1280]) {
-      const tab = await browser.open(scriptless + pagePath(file), { width });
-      assert.equal(
-        await tab.evaluate(() => document.querySelector("[data-email] a")),
-        null,
-        "no page script ran",
-      );
-      const violations = await audit(tab);
-      await tab.close();
-      assert.deepEqual(violations, [], `${file} at ${width} px`);
-    }
+  await checkPages(scriptless, [320, 1280], true, async (tab, where) => {
+    assert.equal(
+      await tab.evaluate(() => document.querySelector("[data-email] a")),
+      null,
+      "no page script ran",
+    );
+    const violations = await audit(tab);
+    assert.deepEqual(violations, [], where);
+  });
 });
 
 test("reply with JavaScript running passes the audit too", async () => {

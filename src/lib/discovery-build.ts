@@ -121,6 +121,7 @@ export async function buildDiscovery(dir: URL): Promise<void> {
         };
       }),
   );
+  const cards: { file: string; main: Element }[] = [];
   for (const page of pages) {
     const english = pages.find(
       (p) => p.pathname === defaultPath(page.pathname),
@@ -142,12 +143,22 @@ export async function buildDiscovery(dir: URL): Promise<void> {
           "main",
         )[0]
       : page.main;
-    await write(
-      cardPath(page.pathname),
-      await sharp(Buffer.from(await displaySvg(cardMain, root)))
-        .png()
-        .toBuffer(),
+    cards.push({ file: cardPath(page.pathname), main: cardMain });
+  }
+  // Keep the writes in page order. Only rasterise independent cards in
+  // parallel, bounding the number of large SVGs in memory.
+  const batchSize = 4;
+  for (let start = 0; start < cards.length; start += batchSize) {
+    const batch = cards.slice(start, start + batchSize);
+    const images = await Promise.all(
+      batch.map(async ({ main }) =>
+        sharp(Buffer.from(await displaySvg(main, root)))
+          .png()
+          .toBuffer(),
+      ),
     );
+    for (const [index, image] of images.entries())
+      await write(batch[index]!.file, image);
   }
   const indexed = pages.filter(
     (p) =>
