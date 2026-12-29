@@ -14,6 +14,7 @@ import { DISPLAY_PALETTE } from "../src/lib/dither.ts";
 import { PORTRAIT_SIZES } from "../src/lib/portrait-files.ts";
 import { audit } from "./support/audit.ts";
 import { Browser, type Tab } from "./support/browser.ts";
+import { testConcurrency } from "./support/concurrency.ts";
 import {
   activate,
   at,
@@ -74,7 +75,7 @@ async function close(tab: Tab) {
   }
 }
 
-describe("receiver", { concurrency: 3 }, () => {
+describe("receiver", { concurrency: testConcurrency().receiver }, () => {
   describe("intro and tuning", { concurrency: false }, () => {
     const open = browserTabs();
 
