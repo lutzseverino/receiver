@@ -64,3 +64,25 @@ _Avoid_: contact form, inbox
 **No signal**:
 What the receiver shows for an address that matches no page.
 _Avoid_: not found, error page
+
+### The projects channel
+
+**Allowlist**:
+The ordered list of public GitHub repositories selected for the projects channel. Archived repositories are omitted from the channel.
+_Avoid_: whitelist
+
+**Tagline**:
+The project's one-sentence description, taken from its README header if available and from its GitHub repository description otherwise.
+_Avoid_: strapline
+
+**Lead**:
+The opening run of prose paragraphs after the project's README header.
+_Avoid_: introductory paragraphs
+
+**Stack**:
+The technologies named by the shields badges in the project's README header, in badge order.
+_Avoid_: technology list
+
+**Fixture**:
+The committed set of project READMEs and GitHub data that tests and the fixture build use in place of live GitHub data.
+_Avoid_: GitHub snapshot
