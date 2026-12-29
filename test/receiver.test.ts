@@ -468,28 +468,28 @@ test("the worker presents the same lit pixels as the fallback", async () => {
 });
 
 test("a final frame pending at tab sleep is presented on return", async () => {
-  // Keep the real worker but hold its acknowledgement, so the next frame
-  // is pending when visibility changes. No rasterisation is mocked.
+  // Hold a real baseline draw's acknowledgement so the SOUND frame is
+  // pending when visibility changes.
   const tab = await open("/projects/", {
     width: 390,
     reducedMotion: true,
     scripts: [
       `
-      window.holdAck = true;
+      window.holdResizeAck = false;
       window.pretendHidden = false;
       Object.defineProperty(document, "hidden", { get: () => window.pretendHidden });
       window.Worker = class extends Worker {
-        handlers = 0;
-        firstDraw = true;
+        holdDraw = false;
+        postMessage(message, ...args) {
+          // A grid reset identifies the resize draw even if startup is
+          // still finishing another draw when the hold is armed.
+          this.holdDraw = window.holdResizeAck && Boolean(message.reset);
+          if (this.holdDraw) window.holdResizeAck = false;
+          super.postMessage(message, ...args);
+        }
         set onmessage(handler) {
-          this.handlers++;
-          super.onmessage = this.handlers === 1 ? handler : (event) => {
-            // Startup requires its first draw before subsequent frames may wait.
-            if (this.firstDraw) { this.firstDraw = false; handler(event); return; }
-            if (window.holdAck) window.releaseAck = () => {
-              window.holdAck = false;
-              handler(event);
-            };
+          super.onmessage = (event) => {
+            if (this.holdDraw) window.releaseAck = () => handler(event);
             else handler(event);
           };
         }
@@ -498,6 +498,10 @@ test("a final frame pending at tab sleep is presented on return", async () => {
     ],
   });
   await idle(tab);
+  await tab.evaluate(() => {
+    (window as unknown as { holdResizeAck: boolean }).holdResizeAck = true;
+    window.dispatchEvent(new Event("resize"));
+  });
   await until(
     () =>
       tab.evaluate(
@@ -505,7 +509,7 @@ test("a final frame pending at tab sleep is presented on return", async () => {
           typeof (window as unknown as { releaseAck?: () => void })
             .releaseAck === "function",
       ),
-    "the real worker to finish its first frame",
+    "the worker to draw the resized baseline and hold its acknowledgement",
   );
   await pause(500);
   const before = await tab.send("Page.captureScreenshot", { format: "png" });
