@@ -280,6 +280,57 @@ test("a post's images are shown at the display's size and shared by its translat
   );
 });
 
+test("an alternate links to the published PNG of an inline JPEG from another folder", async () => {
+  const dir = postsFolder({
+    "post.md": FRONT_MATTER + "![Gradient](./assets/gradient.jpg)",
+    "assets/gradient.jpg": await sharp(await png(64, 32))
+      .jpeg()
+      .toBuffer(),
+  });
+  const [post] = await loadPosts(dir);
+  assert.match(
+    post!.alternate,
+    /!\[Gradient\]\(https:\/\/lutzseverino.com\/blog\/post\/gradient.png\)/,
+  );
+  const { name, source, width, height } = post!.images[0]!;
+  assert.equal(name, "gradient.png");
+  assert.equal(
+    (await sharp(await ditheredPng(source, width, height)).metadata()).format,
+    "png",
+  );
+});
+
+test("the alternate keeps references and publishes the image from the first definition", async () => {
+  const dir = postsFolder({
+    "post.md":
+      FRONT_MATTER +
+      [
+        "# Top",
+        "![Picture][photo], [a link][ref], [another](../short-note/), and www.example.com.",
+        "[photo]: ./assets/first.jpg",
+        "[photo]: ./assets/second.jpg",
+        "[ref]: ../other/",
+      ].join("\n\n"),
+    "assets/first.jpg": await sharp(await png(64, 32))
+      .jpeg()
+      .toBuffer(),
+  });
+  const [post] = await loadPosts(dir);
+  assert.match(post!.body, /<h2>Top<\/h2>/);
+  assert.match(post!.body, /<img src="\/blog\/post\/first.png"/);
+  assert.equal(
+    post!.alternate,
+    [
+      "# A post · Jasper Lutz Severino",
+      "# Top",
+      "![Picture][photo], [a link][ref], [another](https://lutzseverino.com/blog/short-note/), and [www.example.com](http://www.example.com/).",
+      "[photo]: https://lutzseverino.com/blog/post/first.png",
+      "[photo]: https://lutzseverino.com/blog/post/assets/second.jpg",
+      "[ref]: https://lutzseverino.com/blog/other/",
+    ].join("\n\n") + "\n",
+  );
+});
+
 test("two images that would dither to one file fail", async () => {
   const dir = postsFolder({
     "post.md": `${FRONT_MATTER}![A](./a/same.png)\n\n![B](./b/same.png)`,

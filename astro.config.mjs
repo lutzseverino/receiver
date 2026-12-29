@@ -64,7 +64,7 @@ export default defineConfig({
         "astro:build:done": async ({ dir }) => {
           const { buildDiscovery } =
             await import("./src/lib/discovery-build.ts");
-          await buildDiscovery(dir, postsDirectory);
+          await buildDiscovery(dir);
         },
       },
     },

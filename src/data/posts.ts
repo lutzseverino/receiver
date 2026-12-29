@@ -9,6 +9,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { SITE_URL } from "../config.ts";
+import { format } from "../i18n/format.ts";
 import { DEFAULT_LOCALE, LOCALES, type SiteLocale } from "../i18n/locales.ts";
 import { displaySize, imageSize } from "../lib/dither.ts";
 import {
@@ -47,6 +49,8 @@ export type Post = {
   locales: readonly SiteLocale[];
 };
 
+type PublishedPost = Post & { alternate: string };
+
 /** The folder the published posts live in. The site's own builds set it to
  * `posts/` (astro.config.mjs); only a test's build sets another. */
 declare const __POSTS_DIRECTORY__: string | undefined;
@@ -59,14 +63,14 @@ function postsDirectory(): string {
 
 // a build reads each folder once; the development server reads it on every
 // request, so an edited post shows without a restart
-const loaded = new Map<string, Promise<readonly Post[]>>();
+const loaded = new Map<string, Promise<readonly PublishedPost[]>>();
 const DEVELOPMENT = import.meta.env ? import.meta.env.DEV : false;
 
 /** Every version of every post in `directory`: one per slug and locale it
  * exists in. A file that isn't a valid post fails, naming it. */
 export function loadPosts(
   directory: string = postsDirectory(),
-): Promise<readonly Post[]> {
+): Promise<readonly PublishedPost[]> {
   if (DEVELOPMENT) return readPosts(directory);
   let posts = loaded.get(directory);
   if (!posts) {
@@ -82,7 +86,7 @@ const TRANSLATION_NAMES = LOCALES.filter((locale) => locale !== DEFAULT_LOCALE)
 const FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.([a-z]+))?\.md$/;
 const FIELDS = ["title", "date", "summary", "tags"];
 
-async function readPosts(directory: string): Promise<readonly Post[]> {
+async function readPosts(directory: string): Promise<readonly PublishedPost[]> {
   const files = (await readdir(directory)).filter((file) =>
     file.endsWith(".md"),
   );
@@ -122,6 +126,7 @@ async function readPosts(directory: string): Promise<readonly Post[]> {
 
   return versions.map(({ file: _file, ...post }) => ({
     ...post,
+    alternate: english.get(post.slug)!.alternate,
     locales: LOCALES.filter((locale) =>
       versions.some(
         (version) => version.slug === post.slug && version.locale === locale,
@@ -130,7 +135,7 @@ async function readPosts(directory: string): Promise<readonly Post[]> {
   }));
 }
 
-type Version = Omit<Post, "locales"> & { file: string };
+type Version = Omit<PublishedPost, "locales"> & { file: string };
 
 async function readVersion(directory: string, name: string): Promise<Version> {
   const file = path.join(directory, name);
@@ -156,6 +161,7 @@ async function readVersion(directory: string, name: string): Promise<Version> {
 
   const markdown = readPostMarkdown(file, body);
   const images: PostImage[] = [];
+  const page = `/blog/${slug}/`;
   const rendered = new Map<string, RenderedImage>();
   for (const url of markdown.images) {
     const found = await postImage(directory, file, url);
@@ -163,7 +169,7 @@ async function readVersion(directory: string, name: string): Promise<Version> {
       images.find((other) => other.source === found.source) ?? found;
     if (image === found) images.push(image);
     rendered.set(url, {
-      src: `/blog/${slug}/${image.name}`,
+      src: page + image.name,
       width: image.width,
       height: image.height,
     });
@@ -175,6 +181,10 @@ async function readVersion(directory: string, name: string): Promise<Version> {
     locale: locale as SiteLocale,
     ...fields,
     body: markdown.render(rendered),
+    alternate:
+      locale === DEFAULT_LOCALE
+        ? `# ${format("en", "copy.post.title", { title: fields.title })}\n\n${markdown.alternate(rendered, new URL(page, SITE_URL))}`
+        : "",
     minutes: readingMinutes(body),
     images,
   };

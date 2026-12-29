@@ -6,10 +6,11 @@
 // and inline code pass too, kept in the HTML layer and drawn as plain text on
 // the display. Anything else fails the build, naming the file and construct.
 import { toHtml } from "hast-util-to-html";
-import type { Definition, Nodes, Root } from "mdast";
+import type { Definition, Image, ImageReference, Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toHast } from "mdast-util-to-hast";
+import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import { visit } from "unist-util-visit";
 
@@ -22,6 +23,7 @@ export type PostMarkdown = {
   /** The body as HTML for the HTML layer, each image replaced by its
    * dithered version. Its top headings are h2s, under the post's title. */
   render(images: ReadonlyMap<string, RenderedImage>): string;
+  alternate(images: ReadonlyMap<string, RenderedImage>, page: URL): string;
 };
 
 // the node types the wire carries; the rest are refused by `construct()`
@@ -116,29 +118,30 @@ export function readPostMarkdown(file: string, markdown: string): PostMarkdown {
     if (!definitions.has(node.identifier))
       definitions.set(node.identifier, node);
   });
-  // an image by reference becomes an inline image, so each image has one URL
-  // to replace
-  visit(tree, "imageReference", (node, index, parent) => {
-    const definition = definitions.get(node.identifier);
-    if (!definition || !parent || index === undefined) return;
-    parent.children[index] = {
-      type: "image",
-      url: definition.url,
-      title: definition.title,
-      alt: node.alt,
-      position: node.position,
-    };
+  const imageTypes = ["image", "imageReference"] as const;
+  const imageReferences = new Set<string>();
+  const images = new Set<string>();
+  const imageSource = (node: Image | ImageReference) =>
+    node.type === "image" ? node : definitions.get(node.identifier);
+  visit(tree, imageTypes, (node) => {
+    const source = imageSource(node);
+    if (!source) return;
+    if (node.type === "imageReference") imageReferences.add(node.identifier);
+    images.add(source.url);
   });
 
-  const images: string[] = [];
-  visit(tree, "image", (node) => {
-    if (!images.includes(node.url)) images.push(node.url);
-  });
-
+  const renderedImage = (
+    url: string,
+    images: ReadonlyMap<string, RenderedImage>,
+  ) => {
+    const image = images.get(url);
+    if (!image) throw new Error(`${file}: the image ${url} isn't rendered`);
+    return image;
+  };
   return {
-    images,
+    images: [...images],
     render(rendered) {
-      const copy = structuredClone(tree) as Root;
+      const copy = structuredClone(tree);
       // the post's title is its page's h1: its top headings become h2s
       let top = 6;
       visit(copy, "heading", (node) => {
@@ -147,16 +150,32 @@ export function readPostMarkdown(file: string, markdown: string): PostMarkdown {
       visit(copy, "heading", (node) => {
         node.depth = Math.min(6, node.depth + 2 - top) as typeof node.depth;
       });
-      visit(copy, "image", (node) => {
-        const image = rendered.get(node.url);
-        if (!image)
-          throw new Error(`${file}: the image ${node.url} isn't rendered`);
-        node.url = image.src;
-        node.data = {
-          hProperties: { width: image.width, height: image.height },
+      visit(copy, imageTypes, (node, index, parent) => {
+        const source = imageSource(node);
+        if (!source || !parent || index === undefined) return;
+        const { src, width, height } = renderedImage(source.url, rendered);
+        parent.children[index] = {
+          type: "image",
+          url: src,
+          title: source.title,
+          alt: node.alt,
+          position: node.position,
+          data: { hProperties: { width, height } },
         };
       });
       return toHtml(toHast(copy));
+    },
+    alternate(rendered, page) {
+      const copy = structuredClone(tree);
+      const references = new Set(imageReferences);
+      visit(copy, ["image", "link", "definition"] as const, (node) => {
+        const image =
+          node.type === "image" ||
+          (node.type === "definition" && references.delete(node.identifier));
+        const url = image ? renderedImage(node.url, rendered).src : node.url;
+        node.url = new URL(url, page).href;
+      });
+      return toMarkdown(copy);
     },
   };
 }
