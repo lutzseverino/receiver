@@ -17,11 +17,10 @@ import { channelLayouts } from "./channels.ts";
 import { bigText as drawBig } from "./draw.ts";
 import {
   textLines,
-  type ChannelLayout,
   type Grid,
-  type LayoutContext,
   type Line,
   type Page,
+  type PutOptions,
 } from "./layout.ts";
 import {
   hash01,
@@ -39,9 +38,6 @@ import { Sound } from "./sound.ts";
 export type Options = {
   signal?: AbortSignal;
   onFrame?: () => void;
-  /** The channel layouts that draw their own pages, made for the receiver
-   * that runs them. */
-  layouts?: (context: LayoutContext) => readonly ChannelLayout[];
   /** Called after the visitor chooses PLAIN and the display stops. */
   onPlain: () => void;
   /** Whether the intro runs: on a full page load, not when the visitor
@@ -153,7 +149,6 @@ type Intro = {
 /** Starts the receiver on the current page, or returns `null`, leaving the
  * plain page as it is, where the display can't run. */
 export async function startReceiver({
-  layouts: makeLayouts = channelLayouts,
   onPlain,
   intro: powerOn = true,
   signal: startupSignal,
@@ -214,7 +209,7 @@ export async function startReceiver({
   const still = () => motion.matches;
   const sound = new Sound();
   sound.enable(settings.sound(), false);
-  const layouts = makeLayouts({ refresh: () => compose(), sound });
+  const layouts = channelLayouts({ refresh: () => compose(), sound });
 
   const ghost = document.createElement("canvas");
 
@@ -448,12 +443,13 @@ export async function startReceiver({
       {
         mark = c - 1,
         underline = target instanceof HTMLAnchorElement,
-      }: { mark?: number; underline?: boolean } = {},
+        overMask,
+      }: PutOptions = {},
     ) => {
       for (let i = 0; i < text.length; i++) {
         const cc = c + i;
         if (cc < 0 || cc >= cols || r < 0 || r >= rows) continue;
-        if (visible && !visible(cc, r)) continue;
+        if (!overMask && visible && !visible(cc, r)) continue;
         const k = r * cols + cc;
         chars[k] = text[i]!;
         bright[k] = b;
@@ -524,7 +520,7 @@ export async function startReceiver({
       const name =
         label ??
         (page.signal
-          ? (layoutOf()?.name?.(page, now) ?? channelName(page.channel))
+          ? (layoutOf()?.name?.(grid, page, now) ?? channelName(page.channel))
           : "");
       if (cols >= 40) {
         put(1, 0, `FM1 ${locked ? `P${preset}` : "  "}  ${fs}`, 1);
@@ -805,7 +801,7 @@ export async function startReceiver({
     schedule();
     // a channel layout that changes on its own is drawn again when it asks
     clearTimeout(pacer);
-    pace = intro || noise ? null : (layoutOf()?.next?.(now) ?? null);
+    pace = intro || noise ? null : (layoutOf()?.next?.(grid, now) ?? null);
     if (pace !== null && !document.hidden)
       pacer = window.setTimeout(compose, pace);
   }
