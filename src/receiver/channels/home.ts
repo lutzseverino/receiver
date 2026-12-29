@@ -119,8 +119,6 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
   let nextDip = 0;
   let pinged = 0;
   let receiving = false;
-  let idle = false;
-  let still = false;
 
   const words = (page: Page) =>
     displayText(page.main.querySelector("h1")?.textContent ?? "")
@@ -463,11 +461,9 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
     },
     draw(grid, page, now) {
       landed ??= now;
-      idle = grid.quiet > IDLE_MS;
-      still = grid.still;
       const P = poster(grid, page);
       const body = clip(grid, grid.body.top, grid.body.bottom);
-      if (still) {
+      if (grid.still) {
         // the log whole, where the name would be
         const typed = typedLog(grid, page, P, true);
         for (const c of typed.chars) drawChar(body, c, c.ch, 0.95);
@@ -492,7 +488,8 @@ export function homeLayout(context: LayoutContext): ChannelLayout {
       }
       paintLinks(grid, P);
     },
-    next: () => (still ? null : idle ? IDLE_STEP_MS : STEP_MS),
+    next: (grid) =>
+      grid.still ? null : grid.quiet > IDLE_MS ? IDLE_STEP_MS : STEP_MS,
     // a press starts the log, or hurries the typist along
     press(now) {
       if (!run) run = { t0: now };

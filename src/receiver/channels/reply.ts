@@ -93,7 +93,6 @@ export function replyLayout(context: LayoutContext): ChannelLayout {
   let statusAt = -Infinity;
   let statusText = "";
   let observer: MutationObserver | null = null;
-  let still = false;
   let focused = false;
   let arrival = Infinity;
   const portraits = new Map<number, Portrait | null>();
@@ -155,10 +154,10 @@ export function replyLayout(context: LayoutContext): ChannelLayout {
     if (!dots) return;
     if (arrival === Infinity) arrival = now;
     const t = now - arrival;
-    const arriving = !still && t < ARRIVAL_MS;
+    const arriving = !grid.still && t < ARRIVAL_MS;
     const tick = Math.floor(t / 70);
     const dip =
-      !still && t > ARRIVAL_MS + 1500 && now % DIP_EVERY_MS < DIP_MS
+      !grid.still && t > ARRIVAL_MS + 1500 && now % DIP_EVERY_MS < DIP_MS
         ? Math.floor(hash01(Math.floor(now / DIP_EVERY_MS), 9) * (D / 8))
         : -1;
     if (arriving) grid.saw("contour");
@@ -207,7 +206,6 @@ export function replyLayout(context: LayoutContext): ChannelLayout {
     },
     draw(grid, page, now) {
       entered ??= now;
-      still = grid.still;
       const reply = readReply(page.main);
       const { top, bottom, left, width: w } = grid.body;
       const V = bottom - top + 1;
@@ -471,7 +469,7 @@ export function replyLayout(context: LayoutContext): ChannelLayout {
       shown.forEach((line, i) => grid.put(box.ic, r0 + 1 + i, line, 0.95));
       if (
         last.length < iw &&
-        (focused ? still || Math.floor(now / BLINK_MS) % 2 === 0 : true)
+        (focused ? grid.still || Math.floor(now / BLINK_MS) % 2 === 0 : true)
       )
         grid.put(
           box.ic + last.length,
@@ -483,9 +481,9 @@ export function replyLayout(context: LayoutContext): ChannelLayout {
         grid.put(box.ic, r1 - statusLines.length + i, line, 0.38),
       );
     },
-    next(now) {
+    next(grid, now) {
       const waits: number[] = [];
-      if (!still) {
+      if (!grid.still) {
         if (size && portraits.get(size) && now - arrival < ARRIVAL_MS)
           waits.push(70);
         if (focused) waits.push(BLINK_MS - (now % BLINK_MS));

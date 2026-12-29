@@ -29,6 +29,7 @@ import {
   type Page,
 } from "../layout.ts";
 import { backLine, textOf } from "./common.ts";
+import { rowReveal } from "./row-reveal.ts";
 
 /** RDS's programme service name: 8 characters, which a project's page
  * shows in the header, and the junk they decode from. */
@@ -180,10 +181,6 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
   let lastHover: HTMLElement | null = null;
   let lastFocus: Element | null = null;
   let wipeAt: number | null = null;
-  /** While the write head draws itself on the row it hides. */
-  let heading = false;
-  let body = { top: 0, bottom: 0 };
-  let still = false;
   /** The project page's hero, as its lines laid it out. */
   let pageHero: { project: Project; width: number } | null = null;
 
@@ -199,13 +196,8 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     context.sound.click(0.35);
   }
 
-  const wiping = (now: number) =>
-    wipeAt !== null && !still && now - wipeAt < WIPE_MS;
-  const head = (now: number) =>
-    body.top +
-    Math.floor(
-      Math.min(1, (now - wipeAt!) / WIPE_MS) * (body.bottom - body.top + 2),
-    );
+  const reveal = (grid: Grid, now: number) =>
+    rowReveal(grid, now, wipeAt, WIPE_MS, "row");
 
   function drawList(grid: Grid, page: Page, now: number) {
     const projects = listItems(page).map(readProject);
@@ -323,7 +315,7 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       grid,
       top,
       linksAt - 2,
-      still ? 1 : step((now - selectedAt) / SELECT_MS, 6),
+      grid.still ? 1 : step((now - selectedAt) / SELECT_MS, 6),
       sel * 11 + 1,
     );
     const iw = w - 6;
@@ -489,44 +481,33 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       }
       return lines;
     },
-    mask(grid, now) {
-      body = grid.body;
-      if (!wiping(now)) return null;
-      const h = head(now);
-      // the head's own row shows only the head
-      return (_col, row) =>
-        row < body.top ||
-        row > body.bottom ||
-        row < h ||
-        (heading && row === h);
-    },
+    mask: (grid, now) => reveal(grid, now)?.mask ?? null,
     // a project's page names the project, decoding while the wipe runs
-    name(page, now) {
+    name(grid, page, now) {
       if (isList(page)) return null;
       const name = displayLabel(page.main.querySelector("h1")?.textContent)
         .slice(0, PS_LENGTH)
         .trimEnd();
-      if (!wiping(now)) return name;
-      const t = (now - wipeAt!) / WIPE_MS;
+      const wipe = reveal(grid, now);
+      if (!wipe) return name;
       return [...name]
         .map((ch, i) =>
-          ch === " " || t > (i + 1) / (name.length + 2)
+          ch === " " || wipe.progress > (i + 1) / (name.length + 2)
             ? ch
             : JUNK[Math.floor(Math.random() * JUNK.length)],
         )
         .join("");
     },
     draw(grid, page, now) {
-      body = grid.body;
-      still = grid.still;
       if (isList(page)) drawList(grid, page, now);
       else drawHero(grid);
-      if (wiping(now)) {
+      const wipe = reveal(grid, now);
+      if (wipe) {
         grid.saw("wipe");
-        const h = head(now);
-        heading = true;
-        if (h <= body.bottom) grid.put(0, h, "█".repeat(grid.cols), 0.16);
-        heading = false;
+        if (wipe.head) {
+          const { col, row, text, brightness } = wipe.head;
+          grid.put(col, row, text, brightness, undefined, { overMask: true });
+        }
       }
     },
     enter(page, from, now) {
@@ -542,10 +523,11 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
           : null;
       if (wipeAt !== null) context.sound.click(0.5);
     },
-    next(now) {
-      if (wiping(now)) return 16;
-      if (!still && now - selectedAt < SELECT_MS) return 40;
-      return null;
+    next(grid, now) {
+      return (
+        reveal(grid, now)?.pace ??
+        (!grid.still && now - selectedAt < SELECT_MS ? 40 : null)
+      );
     },
   };
 }

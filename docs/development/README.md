@@ -140,7 +140,9 @@ channel's layout on the display: home's log and its reception effect's idle
 rate, the projects split, its preview card and the row wipe, the wire's
 columns and its teleprinter, reply filling the display at every width,
 keyboard focus in each layout, reduced motion and the audit of the wire's
-pages. `portrait.test.ts` checks the reply portrait's build-time dithering.
+pages. `row-reveal.test.ts` checks the wire and projects reveals' visible
+cells, head positions and pacing in Node without a browser.
+`portrait.test.ts` checks the reply portrait's build-time dithering.
 `glyphs.test.ts` covers the font's punctuation mapping and the build's glyph
 coverage check.
 

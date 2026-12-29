@@ -37,7 +37,8 @@ export type Grid = {
   /** Draws `text` from cell (`col`, `row`) at `brightness`, 0 to 1; with a
    * `target`, the cells activate that element and show its focus, with the
    * ► in cell `mark`, by default the one before the text. A link's text is
-   * underlined unless `underline` is false. */
+   * underlined unless `underline` is false. `overMask` lets the text pass
+   * the layout's mask. */
   put(
     col: number,
     row: number,
@@ -64,8 +65,11 @@ export type Grid = {
   saw(effect: string): void;
 };
 
-/** Where a drawn target's focus marker goes, and whether it is underlined. */
-export type PutOptions = { mark?: number; underline?: boolean };
+export type PutOptions = {
+  mark?: number;
+  underline?: boolean;
+  overMask?: boolean;
+};
 
 /** What a channel layout may ask of the receiver. */
 export type LayoutContext = {
@@ -93,13 +97,13 @@ export interface ChannelLayout {
   draw(grid: Grid, page: Page, now: number): void;
   /** The name the header shows for `page` at `now`, as RDS names what is
    * on air, when it is not the channel's own. */
-  name?(page: Page, now: number): string | null;
+  name?(grid: Grid, page: Page, now: number): string | null;
   /** The display starts showing `page`, after `from`: the page before it,
    * or `null` when the receiver starts, once its intro has ended. */
   enter?(page: Page, from: Page | null, now: number): void;
   /** In how many milliseconds the layout next changes, or `null` while it
    * holds still; the display draws again then. */
-  next?(now: number): number | null;
+  next?(grid: Grid, now: number): number | null;
   /** The visitor pressed the display where nothing drawn is, or Enter with
    * nothing focused. */
   press?(now: number): void;
