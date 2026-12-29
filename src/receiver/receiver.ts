@@ -12,14 +12,7 @@
 // hidden.
 import { defaultPath, DEFAULT_LOCALE } from "../i18n/locales.ts";
 import { CHANNELS, channelOf, type Channel } from "../lib/channels.ts";
-import {
-  displayLabel,
-  displayText,
-  glyph,
-  glyph8,
-  signal,
-  supplementaryAt,
-} from "./font.ts";
+import { displayLabel, displayText, glyph, glyph8, signal } from "./font.ts";
 import { channelLayouts } from "./channels.ts";
 import { bigText, bigWidth } from "./draw.ts";
 import {
@@ -432,7 +425,6 @@ export async function startReceiver({
     if (!cells || stopped) return;
     const { cols, rows, n } = cells;
     const chars: string[] = Array.from({ length: n }, () => " ");
-    const supplementaryChars: (string | undefined)[] = [];
     const bright = new Float32Array(n);
     const under = new Uint8Array(n);
     const fuzz = new Float32Array(n);
@@ -453,7 +445,6 @@ export async function startReceiver({
         mark = c - 1,
         underline = target instanceof HTMLAnchorElement,
         overMask,
-        supplementary,
       }: PutOptions = {},
     ) => {
       for (let i = 0; i < text.length; i++) {
@@ -462,7 +453,6 @@ export async function startReceiver({
         if (!overMask && visible && !visible(cc, r)) continue;
         const k = r * cols + cc;
         chars[k] = text[i]!;
-        supplementaryChars[k] = supplementary ?? supplementaryAt(text, i);
         bright[k] = b;
         under[k] = underline ? 1 : 0;
       }
@@ -751,7 +741,6 @@ export async function startReceiver({
     if (region && region.marker >= 0) {
       const k = region.r * cols + region.marker;
       chars[k] = "►";
-      supplementaryChars[k] = undefined;
       bright[k] = 1;
       under[k] = 0;
       marker = { row: region.r, col: region.marker };
@@ -764,10 +753,7 @@ export async function startReceiver({
     const { target, brightness, active } = cells;
     for (let k = 0; k < n; k++) {
       const base = k * 40;
-      const g = glyph8(
-        supplementaryChars[k] ?? chars[k]!,
-        all || fuzz[k]! > 0 ? undefined : onFallback,
-      );
+      const g = glyph8(chars[k]!, all || fuzz[k]! > 0 ? undefined : onFallback);
       const dots = big.get(k);
       let changed = false;
       for (let col = 0; col < 5; col++)

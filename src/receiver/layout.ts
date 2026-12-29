@@ -67,8 +67,6 @@ export type Grid = {
 };
 
 export type PutOptions = {
-  /** The original character when clipping passes only one of its two cells. */
-  supplementary?: string;
   mark?: number;
   underline?: boolean;
   overMask?: boolean;

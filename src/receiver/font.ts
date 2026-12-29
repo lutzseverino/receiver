@@ -187,19 +187,6 @@ export function displayLabel(text: string | null | undefined): string {
     .toUpperCase();
 }
 
-/** The supplementary character occupying either of its two UTF-16 cells. */
-export function supplementaryAt(
-  text: string,
-  index: number,
-): string | undefined {
-  const unit = text.charCodeAt(index);
-  if (unit < 0xd800 || unit > 0xdfff) return;
-  const start = unit < 0xdc00 ? index : index - 1;
-  const point = text.codePointAt(start);
-  if (point !== undefined && point > 0xffff)
-    return text.slice(start, start + 2);
-}
-
 const own = (ch: string): Glyph | undefined =>
   Object.hasOwn(G, ch) ? G[ch] : undefined;
 
