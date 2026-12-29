@@ -1,17 +1,14 @@
-// The display's font: typographic punctuation maps to the ASCII forms the
-// font has, and the build's glyph coverage check fails on any other
-// character the font lacks, naming its source and the character, for every
-// kind of source the display draws: catalogs and prose, project data and
-// posts.
+// The display's font and its coverage of the built HTML layer.
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
-import type { Post } from "../src/data/posts.ts";
-import type { Project } from "../src/data/projects.ts";
-import { readReadme } from "../src/data/readme.ts";
-import { glyphSources, checkGlyphs } from "../src/lib/glyph-coverage.ts";
+import { fromHtml } from "hast-util-from-html";
+import { encodeMailTarget } from "../src/lib/email.ts";
+import { checkGlyphs } from "../src/lib/glyph-coverage.ts";
 import { displayText, uncovered } from "../src/receiver/font.ts";
-// the site's own projects come from the committed fixture, never GitHub
-import "./support/fixture.ts";
+import { builtSite, FIXTURE_POSTS } from "./support/site.ts";
 
 test("typographic punctuation maps to ASCII", () => {
   assert.equal(
@@ -33,114 +30,65 @@ test("the font lacks emoji, tildes and braces", () => {
   assert.deepEqual(uncovered("a ~ {b} 😀 ~"), ["~", "{", "}", "😀"]);
 });
 
-// a project as the projects channel reads it from its README
-const readme = readReadme(
-  [
-    '<h1 align="center">Fixture</h1>',
-    '<p align="center">A fixture project.</p>',
-    "",
-    "Its lead, with a snowman ☃.",
-    "",
-  ].join("\n"),
-  { url: "https://github.com/lutzseverino/fixture", branch: "main" },
-);
-const project: Project = {
-  id: "fixture",
-  name: readme.name!,
-  tagline: readme.tagline!,
-  stack: readme.stack,
-  lead: readme.lead,
-  repo: "https://github.com/lutzseverino/fixture",
-  site: null,
-  since: 2026,
-  release: null,
-  updated: "2026-11-02",
-  featured: false,
-};
-
-const post: Post = {
-  slug: "fixture-post",
-  locale: "en",
-  title: "A fixture post",
-  date: "2026-11-02",
-  summary: "Its summary.",
-  tags: ["fixture"],
-  body: '<p>Fine text, then an arrow → here.</p><p><img src="x.png" alt="ok"></p>',
-  locales: ["en"],
-  minutes: 1,
-  images: [],
-};
-
-test("a catalog string with a character the font lacks fails, naming its catalog key and the character", async () => {
-  const sources = await glyphSources({
-    files: { "messages/en/common.json": '{ "fixture": "Tilde ~ here" }' },
-    projects: [],
-    posts: [],
-  });
-  assert.throws(
-    () => checkGlyphs(sources),
-    (error: Error) =>
-      error.message.includes("messages/en/common.json: fixture") &&
-      error.message.includes('"~" (U+007E)'),
+test("parsed page text, alt and data values report missing glyphs with context", () => {
+  const page = fromHtml(
+    `<script data-config='{"code":true}'>Unrendered {</script><style>Unrendered }</style>
+    <p data-lead="Lead &#x2192; here">A snowman &#9731; here</p>
+    <img alt="An umbrella ☂ here">
+    <button data-off="Toggle &#126; here" data-2="Status &clubs; here">Sound</button>
+    <form data-mail="${encodeMailTarget({ to: "a@example.com", subject: "Mail 😀 here" })}"></form>`,
+    { fragment: true },
   );
-});
-
-test("a catalog's placeholders are not drawn, so their braces pass", async () => {
-  const sources = await glyphSources({
-    files: { "messages/en/reply.json": '{ "subject": "Heard you on {$f}" }' },
-    projects: [],
-    posts: [],
-  });
-  assert.doesNotThrow(() => checkGlyphs(sources));
-});
-
-test("prose with a character the font lacks fails, naming its file", async () => {
-  const sources = await glyphSources({
-    files: {
-      "prose/es/log.md": "---\nsource: abc\n---\n\nUn `código` y un ☂.\n",
+  assert.throws(
+    () => checkGlyphs("es/404.html", page),
+    (error: Error) => {
+      assert.match(error.message, /es\/404\.html/);
+      const problems = error.message.split("\n").slice(1);
+      const expected = [
+        ['"☃" (U+2603)', "A snowman ☃ here"],
+        ['"→" (U+2192)', "Lead → here"],
+        ['"☂" (U+2602)', "An umbrella ☂ here"],
+        ['"~" (U+007E)', "Toggle ~ here"],
+        ['"♣" (U+2663)', "Status ♣ here"],
+        ['"😀" (U+1F600)', "Mail 😀 here"],
+      ] as const;
+      assert.equal(problems.length, expected.length, error.message);
+      for (const [glyph, nearby] of expected)
+        assert.ok(
+          problems.some(
+            (line) => line.includes(glyph) && line.includes(nearby),
+          ),
+          error.message,
+        );
+      return true;
     },
-    projects: [],
-    posts: [],
-  });
-  assert.throws(
-    () => checkGlyphs(sources),
-    (error: Error) =>
-      error.message.includes("prose/es/log.md") &&
-      error.message.includes('"☂" (U+2602)') &&
-      !error.message.includes("`"),
   );
 });
 
-test("a project README's text with a character the font lacks fails, naming the repository", async () => {
-  const sources = await glyphSources({
-    files: {},
-    projects: [project],
-    posts: [],
-  });
-  assert.throws(
-    () => checkGlyphs(sources),
-    (error: Error) =>
-      error.message.includes("repository lutzseverino/fixture") &&
-      error.message.includes('"☃" (U+2603)'),
-  );
+test("the built site covers localized NO SIGNAL pages and fixture posts", async () => {
+  const { pages } = await builtSite({ posts: FIXTURE_POSTS });
+  for (const page of [
+    "ca/404.html",
+    "es/404.html",
+    "blog/long-wave/index.html",
+  ])
+    assert.ok(pages.includes(page), page);
 });
 
-test("a post with a character the font lacks fails, naming its file", async () => {
-  const sources = await glyphSources({
-    files: {},
-    projects: [],
-    posts: [post],
-  });
-  assert.throws(
-    () => checkGlyphs(sources),
-    (error: Error) =>
-      error.message.includes("posts/fixture-post.md") &&
-      error.message.includes('"→" (U+2192)'),
-  );
-});
-
-test("the site's own catalogs, prose and data pass", async () => {
-  const sources = await glyphSources();
-  assert.ok(sources.some((source) => source.source === "prose/ca/log.md"));
-  checkGlyphs(sources);
+test("a real build rejects unsupported text on a rendered post page", async () => {
+  const posts = await mkdtemp(path.join(tmpdir(), "receiver-glyphs-"));
+  try {
+    await writeFile(
+      path.join(posts, "glyph-probe.md"),
+      "---\ntitle: Glyph probe\ndate: 2026-10-28\nsummary: A fixture post.\ntags: [fixture]\n---\n\nA snowman ☃ here.\n",
+    );
+    await assert.rejects(builtSite({ posts }), (error: Error) => {
+      assert.match(error.message, /blog\/glyph-probe\/index\.html/);
+      assert.match(error.message, /"☃" \(U\+2603\)/);
+      assert.match(error.message, /A snowman ☃ here/);
+      return true;
+    });
+  } finally {
+    await rm(posts, { recursive: true, force: true });
+  }
 });

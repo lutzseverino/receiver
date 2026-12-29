@@ -14,7 +14,7 @@ import { defaultPath, DEFAULT_LOCALE } from "../i18n/locales.ts";
 import { CHANNELS, channelOf, type Channel } from "../lib/channels.ts";
 import { displayLabel, displayText, glyph, glyph8, signal } from "./font.ts";
 import { channelLayouts } from "./channels.ts";
-import { bigText as drawBig } from "./draw.ts";
+import { bigText, bigWidth } from "./draw.ts";
 import {
   textLines,
   type Grid,
@@ -23,7 +23,6 @@ import {
   type PutOptions,
 } from "./layout.ts";
 import {
-  hash01,
   scratches,
   Texture,
   toDisplay,
@@ -51,6 +50,8 @@ export type Inspection = {
   frequency: number;
   /** The text of every row of the last frame. */
   rows: string[];
+  /** Characters drawn with the fallback glyph since the receiver started. */
+  glyphFallbacks: string[];
   /** The focused element's marker, if the display shows it. */
   marker: { row: number; col: number } | null;
   /** What a click on the display activates: each drawn link or control,
@@ -92,8 +93,6 @@ const ease = (t: number) =>
   t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const tenth = (f: number) => Math.round(f * 10) / 10;
 const fixed = (f: number) => f.toFixed(1).padStart(5);
-const bigWidth = (text: string, scale: number) =>
-  text.length * 6 * scale - scale;
 const frequencyOf = (channel: Channel | undefined) =>
   channel ? parseFloat(channel.frequency) : BAND.bottom;
 const presetOf = (channel: Channel | undefined) =>
@@ -229,6 +228,8 @@ export async function startReceiver({
   let hover: HTMLElement | null = null;
   let regions: Region[] = [];
   let rowsText: string[] = [];
+  const glyphFallbacks = new Set<string>();
+  const onFallback = (ch: string) => glyphFallbacks.add(ch);
   let marker: Inspection["marker"] = null;
   let stopped = false;
   startupSignal?.addEventListener("abort", stop, { once: true });
@@ -477,27 +478,6 @@ export async function startReceiver({
       dots[(X % 5) * 8 + (Y % 8)] = 1;
       bright[k] = Math.max(bright[k]!, b);
     };
-    const bigText = (
-      text: string,
-      s: number,
-      X0: number,
-      Y0: number,
-      b: number,
-      { p, seed = 0 }: { p?: number; seed?: number } = {},
-    ) => {
-      for (let i = 0; i < text.length; i++) {
-        const g = glyph(text[i]!);
-        for (let col = 0; col < 5; col++)
-          for (let row = 0; row < 7; row++) {
-            if (!((g[col]! >> row) & 1)) continue;
-            // the blocky dissolve: whole glyph dots drop out
-            if (p != null && hash01(i * 6 + col, row + 31 * seed) > p) continue;
-            for (let a = 0; a < s; a++)
-              for (let d = 0; d < s; d++)
-                plot(X0 + (i * 6 + col) * s + a, Y0 + row * s + d, b);
-          }
-      }
-    };
     const staticNoise = (r0: number, r1: number) => {
       for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++)
         for (let c = 0; c < cols; c++) {
@@ -577,8 +557,9 @@ export async function startReceiver({
       region: (c0, c1, r, target) =>
         regions.push({ c0, c1, r, target, marker: c0 - 1 }),
       plot,
+      glyph: (ch) => glyph(ch, onFallback),
       big: (text, scale, x, y, b, dissolve) =>
-        drawBig({ plot }, text, scale, x, y, b, dissolve),
+        bigText(grid, text, scale, x, y, b, dissolve),
       saw: (effect) => seen.add(effect),
     };
 
@@ -606,6 +587,7 @@ export async function startReceiver({
       for (const line of state.big) {
         const text = line.text.trim();
         bigText(
+          grid,
           text,
           s,
           Math.round(W / 2 - bigWidth(text, s) / 2),
@@ -771,7 +753,7 @@ export async function startReceiver({
     const { target, brightness, active } = cells;
     for (let k = 0; k < n; k++) {
       const base = k * 40;
-      const g = glyph8(chars[k]!);
+      const g = glyph8(chars[k]!, all || fuzz[k]! > 0 ? undefined : onFallback);
       const dots = big.get(k);
       let changed = false;
       for (let col = 0; col < 5; col++)
@@ -1585,6 +1567,7 @@ export async function startReceiver({
     state: introRunning() ? "intro" : tuning ? "tuning" : "idle",
     frequency,
     rows: rowsText,
+    glyphFallbacks: [...glyphFallbacks],
     marker,
     seen: [...seen],
     sound: sound.on,

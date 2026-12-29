@@ -6,7 +6,7 @@
 // keeps its real element as its target, which a click on the display
 // activates and whose focus the display marks with ►.
 import type { Channel } from "../lib/channels.ts";
-import { displayLabel, displayText } from "./font.ts";
+import { displayLabel, displayText, type glyph } from "./font.ts";
 import type { Sound } from "./sound.ts";
 
 /** The page the display shows: its HTML layer's `main`, its path in the
@@ -49,6 +49,7 @@ export type Grid = {
   ): void;
   /** Makes cells `c0` to `c1` of `row` activate `target`, drawn or not. */
   region(c0: number, c1: number, row: number, target: HTMLElement): void;
+  glyph: typeof glyph;
   /** Lights dot (`x`, `y`). */
   plot(x: number, y: number, brightness: number): void;
   /** Draws `text` in the font at `scale` dots a dot, from dot (`x`, `y`);

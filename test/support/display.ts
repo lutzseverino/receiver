@@ -48,8 +48,8 @@ export async function openTab(
   return tab;
 }
 
-export const inspect = (tab: Tab) =>
-  tab.evaluate(
+export async function inspect(tab: Tab, { allowGlyphFallbacks = false } = {}) {
+  const state = await tab.evaluate(
     () =>
       (
         document.querySelector(".display") as unknown as {
@@ -57,6 +57,14 @@ export const inspect = (tab: Tab) =>
         } | null
       )?.inspect?.() ?? null,
   );
+  if (state && !allowGlyphFallbacks)
+    assert.deepEqual(
+      state.glyphFallbacks,
+      [],
+      "the display used fallback glyphs",
+    );
+  return state;
+}
 
 export const pause = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
