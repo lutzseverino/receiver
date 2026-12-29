@@ -134,7 +134,9 @@ history, the keyboard and the pointer, NO SIGNAL, reduced motion, the plain
 page without WebGL, the remembered settings in every storage state, the
 loop's sleep, the 80 KB gzipped budget for the site's JavaScript, and the
 audit with the display running. It reads what the display draws through the
-display element's `inspect()`, driven by `test/support/display.ts`.
+display element's `inspect()`, driven by `test/support/display.ts`. Inspection
+records the characters drawn with the fallback glyph, including in
+script-drawn chrome. The receiver tests check that ordinary frames use none.
 `channels.test.ts` builds the site from the test posts and checks each
 channel's layout on the display: home's log and its reception effect's idle
 rate, the projects split, its preview card and the row wipe, the wire's
@@ -166,10 +168,12 @@ updated with `pnpm i18n:source <locale> <area.key | prose/name>...`.
 `translations.test.ts` fails on a missing, extra or stale translation. The
 owner reviews the three languages of every interface string before merge.
 
-The display draws every message, prose file, project and post with its own
-dot font (`src/receiver/font.ts`), which maps typographic dashes, quotes and
-ellipses to ASCII. `pnpm build` fails on any other character the font lacks,
-naming where it is and the character (`src/lib/glyph-coverage.ts`).
+The display's dot font (`src/receiver/font.ts`) maps typographic dashes,
+quotes and ellipses to ASCII. After rendering, `pnpm build` checks the text,
+image alt text and data attributes of every built HTML page, skipping script
+and style code and decoding the reply page's mail target. A missing glyph
+fails the build with the page, character, code point and nearby text. The check
+uses discovery's HTML parse and covers copy where it appears on the page.
 
 The development server also serves a pseudo-locale, `en-XA`, under `/en-xa/`:
 every text wrapped in `⟦ ⟧` and padded by about 30%, so text that skipped the

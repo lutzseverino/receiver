@@ -13,7 +13,7 @@ import sharp from "sharp";
 import { DISPLAY_PALETTE } from "../src/lib/dither.ts";
 import { PORTRAIT_SIZES } from "../src/lib/portrait-files.ts";
 import { audit } from "./support/audit.ts";
-import { Browser } from "./support/browser.ts";
+import { Browser, type Tab } from "./support/browser.ts";
 import {
   activate,
   at,
@@ -60,6 +60,14 @@ const BROKEN_SHADER = `WebGLRenderingContext.prototype.getShaderParameter = () =
 const open = (pagePath: string, options?: Options) =>
   openTab(browser, origin, pagePath, options);
 
+async function close(tab: Tab) {
+  try {
+    await inspect(tab);
+  } finally {
+    await tab.close();
+  }
+}
+
 for (const width of WIDTHS) {
   test(`at ${width} px, a full load runs the intro, and a key or a tap skips it`, async () => {
     const keyed = await open("/projects/", { width });
@@ -80,7 +88,7 @@ for (const width of WIDTHS) {
     );
     assert.equal(done.frequency, 105);
     assert.ok(done.rows.some((row) => row.includes("PROJECTS")));
-    await keyed.close();
+    await close(keyed);
 
     const tapped = await open("/projects/", { width });
     await until(async () => {
@@ -93,7 +101,7 @@ for (const width of WIDTHS) {
       "the tapped intro to end",
       1500,
     );
-    await tapped.close();
+    await close(tapped);
   });
 
   test(`at ${width} px, a drawn link tunes to its page without the intro, and back and forward tune`, async () => {
@@ -125,7 +133,7 @@ for (const width of WIDTHS) {
     assert.ok(
       await tab.evaluate(() => (window as unknown as { kept: boolean }).kept),
     );
-    await tab.close();
+    await close(tab);
   });
 }
 
@@ -147,7 +155,7 @@ test("going back and forward again before a tune ends stays on the page shown", 
   const { where, state } = await tunedTo(tab, "/projects/");
   assert.equal(where.h1, "Projects");
   assert.equal(state.frequency, 105);
-  await tab.close();
+  await close(tab);
 });
 
 test("tuning to reply runs its script for the page shown, each time", async () => {
@@ -168,7 +176,7 @@ test("tuning to reply runs its script for the page shown, each time", async () =
     send: !document.querySelector<HTMLButtonElement>("[type=submit]")!.disabled,
   }));
   assert.deepEqual(reply, { address: true, send: true });
-  await tab.close();
+  await close(tab);
 });
 
 test("Tab reaches every real link and control in order, with the display's ► on the focused one", async () => {
@@ -211,7 +219,7 @@ test("Tab reaches every real link and control in order, with the display's ► o
       assert.equal(state.marker.row, region.row, `► is on ${expected}'s row`);
       assert.equal(state.rows[state.marker.row]![state.marker.col], "►");
     }
-    await tab.close();
+    await close(tab);
   }
 });
 
@@ -226,7 +234,7 @@ test("Enter on a focused link follows it", async () => {
   );
   await press(tab, "Enter");
   await tunedTo(tab, "/projects/");
-  await tab.close();
+  await close(tab);
 });
 
 test("a drawn body link, the language label, SOUND and PLAIN each activate their real counterpart", async () => {
@@ -291,7 +299,7 @@ test("a drawn body link, the language label, SOUND and PLAIN each activate their
         .hidden,
     }));
     assert.deepEqual(plain, { receiving: false, h1: true, back: true });
-    await tab.close();
+    await close(tab);
   }
 });
 
@@ -310,7 +318,7 @@ test("the wheel and a touch drag scroll the page", async () => {
     deltaY: 120,
   });
   await until(async () => (await inspect(wheel))!.scroll > 0, "a wheel scroll");
-  await wheel.close();
+  await close(wheel);
 
   const touch = await open("/projects/repo-standards/", {
     width: 320,
@@ -331,7 +339,7 @@ test("the wheel and a touch drag scroll the page", async () => {
     touchPoints: [],
   });
   await until(async () => (await inspect(touch))!.scroll > 0, "a drag scroll");
-  await touch.close();
+  await close(touch);
 });
 
 test("Esc on a project page tunes to the projects; 1 to 4 tune to home, projects, wire and reply; m toggles the sound and l the language", async () => {
@@ -358,7 +366,7 @@ test("Esc on a project page tunes to the projects; 1 to 4 tune to home, projects
   await press(tab, "l");
   await tunedTo(tab, "/es/contact/");
   assert.equal(await tab.evaluate(() => localStorage.getItem("locale")), "es");
-  await tab.close();
+  await close(tab);
 });
 
 test("tuning to a missing page shows NO SIGNAL at the requested address, in the page's language", async () => {
@@ -377,7 +385,7 @@ test("tuning to a missing page shows NO SIGNAL at the requested address, in the 
     const { where, state } = await tunedTo(tab, missing);
     assert.equal(where.h1, heading);
     assert.ok(state.rows.some((row) => row.includes(heading)));
-    await tab.close();
+    await close(tab);
   }
 });
 
@@ -403,7 +411,7 @@ test("when the next page can't be fetched, the browser loads it itself", async (
     null,
     "a new page loaded",
   );
-  await tab.close();
+  await close(tab);
 });
 
 test("with reduced motion, no frame shows the flash, sweep, static or typing", async () => {
@@ -418,6 +426,20 @@ test("with reduced motion, no frame shows the flash, sweep, static or typing", a
   await tunedTo(tab, "/projects/");
   await pause(300);
   assert.deepEqual((await inspect(tab))!.seen, []);
+  await close(tab);
+});
+
+test("inspection reports fallback glyph use for an emoji", async () => {
+  const tab = await open("/contact/", { reducedMotion: true });
+  await idle(tab);
+  await tab.evaluate(() => {
+    const message = document.querySelector("textarea")!;
+    message.focus();
+    message.value = "😀";
+    message.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const state = await inspect(tab, { allowGlyphFallbacks: true });
+  assert.ok(state?.glyphFallbacks.length, "the emoji uses fallback glyphs");
   await tab.close();
 });
 
@@ -440,7 +462,7 @@ test("without WebGL, or when the receiver fails to start, the plain page shows a
     );
     await loaded.next;
     assert.equal((await at(tab)).path, "/projects/");
-    await tab.close();
+    await close(tab);
   }
 });
 
@@ -462,7 +484,7 @@ test("the worker presents the same lit pixels as the fallback", async () => {
     const stats = await sharp(png).stats();
     assert.ok(stats.channels[0]!.stdev > 10, "the display has lit dots");
     pictures.push(await sharp(png).raw().toBuffer());
-    await tab.close();
+    await close(tab);
   }
   assert.deepEqual(pictures[0], pictures[1]);
 });
@@ -546,7 +568,7 @@ test("a final frame pending at tab sleep is presented on return", async () => {
     "the pending SOUND frame to be presented",
     2000,
   );
-  await tab.close();
+  await close(tab);
 });
 
 test("without OffscreenCanvas the receiver still draws the final channel", async () => {
@@ -559,7 +581,7 @@ test("without OffscreenCanvas the receiver still draws the final channel", async
   });
   const state = await idle(tab);
   assert.ok(state.rows.some((row) => row.includes("PROJECTS")));
-  await tab.close();
+  await close(tab);
 });
 
 test("when the rendering worker is blocked, the HTML layer stays readable", async () => {
@@ -583,14 +605,14 @@ test("when the rendering worker is blocked, the HTML layer stays readable", asyn
     ),
     true,
   );
-  await tab.close();
+  await close(tab);
 });
 
 test("with no posts, the wire reads NO TRAFFIC", async () => {
   const tab = await open("/blog/", { width: 1280 });
   const state = await skipIntro(tab);
   assert.ok(state.rows.some((row) => row.includes("NO TRAFFIC")));
-  await tab.close();
+  await close(tab);
 });
 
 test("the portrait is dithered at build at every size the display draws, and no portrait dithering ships to the browser", async () => {
@@ -631,7 +653,7 @@ test("sound is off on a first visit", async () => {
   const state = await skipIntro(tab);
   assert.equal(state.sound, false);
   assert.ok(state.regions.some((region) => region.text === "SOUND OFF"));
-  await tab.close();
+  await close(tab);
 });
 
 test("PLAIN, sound and the language persist across a reload", async () => {
@@ -662,7 +684,7 @@ test("PLAIN, sound and the language persist across a reload", async () => {
   assert.equal((await running(tab)).state, "idle");
   await tab.goto(`${origin}/ca/`);
   await running(tab);
-  await tab.close();
+  await close(tab);
 });
 
 test("with storage unavailable, sound is off after a reload", async () => {
@@ -672,7 +694,7 @@ test("with storage unavailable, sound is off after a reload", async () => {
   await until(async () => (await inspect(tab))?.sound, "the sound to turn on");
   await tab.goto(`${origin}/`);
   assert.equal((await skipIntro(tab)).sound, false);
-  await tab.close();
+  await close(tab);
 });
 
 test("with storage unavailable, the display shows after a reload", async () => {
@@ -682,7 +704,7 @@ test("with storage unavailable, the display shows after a reload", async () => {
   await until(async () => (await inspect(tab)) === null, "the display to stop");
   await tab.goto(`${origin}/`);
   await running(tab);
-  await tab.close();
+  await close(tab);
 });
 
 test("with storage unavailable, the language follows the head script's choice", async () => {
@@ -699,7 +721,7 @@ test("with storage unavailable, the language follows the head script's choice", 
     async () => (await at(session)).path === "/es/",
     "the session's choice",
   );
-  await session.close();
+  await close(session);
   // both refused: the chosen page still opens, and stays on a reload
   const blocked = await open("/", {
     width: 1280,
@@ -711,7 +733,7 @@ test("with storage unavailable, the language follows the head script's choice", 
   await blocked.goto(`${origin}/ca/`);
   await pause(300);
   assert.equal((await at(blocked)).path, "/ca/");
-  await blocked.close();
+  await close(blocked);
 });
 
 test("an idle display stops requesting animation frames", async () => {
@@ -741,7 +763,7 @@ test("an idle display stops requesting animation frames", async () => {
   // slowly the machine draws; then the loop stays asleep
   await until(async () => (await second()) === 0, "the loop to sleep", 10_000);
   assert.equal(await second(), 0);
-  await tab.close();
+  await close(tab);
 });
 
 test("the receiver's JavaScript is under 80 KB gzipped", () => {
@@ -832,6 +854,6 @@ test("with the display running, every page passes the WCAG 2.2 A and AA audit, a
         ),
         `${file}: the h1`,
       );
-      await tab.close();
+      await close(tab);
     }
 });

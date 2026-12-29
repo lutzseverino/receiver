@@ -191,14 +191,17 @@ const own = (ch: string): Glyph | undefined =>
   Object.hasOwn(G, ch) ? G[ch] : undefined;
 
 /** The 7-row glyph for `ch`, its capital's when the font has only that, or
- * `?` for a character the font lacks, which the build never lets through. */
-export function glyph(ch: string): Glyph {
-  return own(ch) ?? own(ch.toUpperCase()) ?? G["?"]!;
+ * `?` for a character the font lacks. */
+export function glyph(ch: string, onFallback?: (ch: string) => void): Glyph {
+  const shape = own(ch) ?? own(ch.toUpperCase());
+  if (shape) return shape;
+  onFallback?.(ch);
+  return G["?"]!;
 }
 
 /** The glyph a 5×8 text cell draws: its 8-row form, if it has one. */
-export function glyph8(ch: string): Glyph {
-  return (Object.hasOwn(G8, ch) ? G8[ch] : undefined) ?? glyph(ch);
+export function glyph8(ch: string, onFallback?: (ch: string) => void): Glyph {
+  return (Object.hasOwn(G8, ch) ? G8[ch] : undefined) ?? glyph(ch, onFallback);
 }
 
 /** Each distinct character of `text`, after the punctuation mapping, that

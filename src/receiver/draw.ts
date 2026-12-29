@@ -4,7 +4,7 @@
 // and grids that clip to rows or let content in by blocks. The display moves
 // only in whole cells and stepped time, so every effect steps.
 import { hash01 } from "./tube.ts";
-import { displayText, glyph } from "./font.ts";
+import { displayText } from "./font.ts";
 import { wrap, type Grid } from "./layout.ts";
 
 /** `text` cut to `width` cells with an ellipsis. */
@@ -124,25 +124,21 @@ export function clip(
 
 /** Draws `text` in the font at `scale` through `grid.plot`. */
 export function bigText(
-  grid: Pick<Grid, "plot">,
+  grid: Pick<Grid, "plot" | "glyph">,
   text: string,
   scale: number,
   x: number,
   y: number,
   brightness: number,
-  dissolve?: { p: number; seed: number },
+  { p, seed = 0 }: { p?: number; seed?: number } = {},
 ) {
   for (let i = 0; i < text.length; i++) {
-    const g = glyph(text[i]!);
+    const g = grid.glyph(text[i]!);
     for (let col = 0; col < 5; col++)
       for (let row = 0; row < 7; row++) {
         if (!((g[col]! >> row) & 1)) continue;
         // the blocky dissolve: whole glyph dots drop out
-        if (
-          dissolve &&
-          hash01(i * 6 + col, row + 31 * dissolve.seed) > dissolve.p
-        )
-          continue;
+        if (p != null && hash01(i * 6 + col, row + 31 * seed) > p) continue;
         for (let a = 0; a < scale; a++)
           for (let d = 0; d < scale; d++)
             grid.plot(

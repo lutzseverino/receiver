@@ -14,6 +14,7 @@ import { format } from "../i18n/format.ts";
 import { LOCALES, defaultPath } from "../i18n/locales.ts";
 import { displayText, glyph8 } from "../receiver/font.ts";
 import { absolute, cardPath, markdownPath } from "./discovery.ts";
+import { checkGlyphs } from "./glyph-coverage.ts";
 
 function elements(node: Root | RootContent, tag: string): Element[] {
   return [
@@ -99,6 +100,7 @@ export async function buildDiscovery(dir: URL): Promise<void> {
       .sort()
       .map(async (file) => {
         const doc = fromHtml(await readFile(path.join(root, file), "utf8"));
+        checkGlyphs(file, doc);
         const links = elements(doc, "link");
         const url = String(
           links.find((l) => l.properties.rel?.toString() === "canonical")!
