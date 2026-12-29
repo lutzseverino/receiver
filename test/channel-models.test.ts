@@ -14,15 +14,11 @@ import { readHome } from "../src/receiver/channels/home.ts";
 import { readProjects } from "../src/receiver/channels/projects.ts";
 import { readReply } from "../src/receiver/channels/reply.ts";
 import { readWire } from "../src/receiver/channels/wire.ts";
+import { domGlobals } from "./support/dom-globals.ts";
 import { builtSite, FIXTURE_POSTS, pagePath } from "./support/site.ts";
 
 const parsePage = (html: string, pathname: string) =>
   readPage(parseHTML(html).document as unknown as Document, pathname);
-
-const domGlobals = () =>
-  ["HTMLElement", "Node"].map((name) =>
-    Object.getOwnPropertyDescriptor(globalThis, name),
-  );
 
 test("the generic display layout draws linked text in Node without installing DOM globals", () => {
   const before = domGlobals();
@@ -93,13 +89,7 @@ test("reply draws only the paragraphs marked for its display", () => {
 for (const posts of [undefined, FIXTURE_POSTS]) {
   const build = posts ? "with fixture posts" : "with the empty wire";
   test(`every built HTML page ${build} supplies a complete display model`, async (t) => {
-    const beforeBuild = domGlobals();
     const site = await builtSite({ posts });
-    assert.deepEqual(
-      domGlobals(),
-      beforeBuild,
-      "the card build leaves DOM globals alone",
-    );
     const paths = new Set(site.pages.map(pagePath));
     for (const file of site.pages) {
       await t.test(file, () => {

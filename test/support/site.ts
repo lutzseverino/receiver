@@ -11,6 +11,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertBuildGlobals, domGlobals } from "./dom-globals.ts";
 import "./fixture.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -92,6 +93,7 @@ export function builtSite({
 }
 
 async function buildSite(posts: string | undefined): Promise<BuiltSite> {
+  const before = domGlobals();
   const { build } = await import("astro");
   const work = buildDirectory();
   const dir = path.join(work, "dist");
@@ -105,6 +107,7 @@ async function buildSite(posts: string | undefined): Promise<BuiltSite> {
       ...(posts && { define: { __POSTS_DIRECTORY__: JSON.stringify(posts) } }),
     },
   });
+  assertBuildGlobals(before);
   return readSite(dir);
 }
 

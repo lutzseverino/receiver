@@ -41,7 +41,7 @@ the accessibility audit. Commands, from the repository root:
 | `pnpm check`                        | Type-checks the site with `astro check`.                              |
 | `pnpm lint`                         | Lints with oxlint; warnings fail.                                     |
 | `pnpm format`, `pnpm format:check`  | Formats, or checks the formatting of, the site's files with Prettier. |
-| `pnpm test`                         | Runs `test/*.test.ts` with up to four files at a time.                |
+| `pnpm test`                         | Runs `test/*.test.ts` with concurrency based on available CPUs.       |
 | `pnpm ui:add <component...>`        | Adds shadcn components to `src/components/ui/`.                       |
 | `pnpm ui:update`                    | Refreshes the installed shadcn components.                            |
 | `pnpm ui:check`                     | Fails when `src/components/ui/` differs from its recorded checksums.  |
@@ -97,6 +97,25 @@ on exit. A direct `node --test test/<name>.test.ts` builds what that file
 needs. A test supplying its own posts folder always runs a local build,
 including the tests that expect a build to fail.
 
+Each successful test build checks that the global property descriptors of
+`HTMLElement` and `Node` survive the full Astro build unchanged. When validation
+reuses the published fixture output, it preloads the check in the `pnpm build`
+process. Reading the finished files in a test cannot detect a leak in the
+builder.
+
+Headless Chromium renders WebGL in software. Competing browsers can push the
+first frame past the 1,500 ms startup deadline. The runner and
+`receiver.test.ts` both use Node's `availableParallelism()`, including when
+Receiver runs directly. Receiver takes one file slot and opens a browser per
+active group. Each other browser file opens one browser.
+
+| Available CPUs | Concurrent files | Concurrent Receiver groups | Peak browsers |
+| -------------- | ---------------- | -------------------------- | ------------- |
+| 1–7            | 1                | 1                          | 1             |
+| 8–11           | 2                | 1                          | 2             |
+| 12–15          | 3                | 2                          | 4             |
+| 16 or more     | 4                | 3                          | 6             |
+
 Every built or served site reads the projects from the fixture, and no test
 reaches GitHub. `readme.test.ts` and `projects.test.ts` check what each README
 and GitHub answer gives a project, and how the allowlist and failures are
@@ -147,7 +166,8 @@ page without WebGL, the remembered settings in every storage state, the
 loop's sleep, the 80 KB gzipped budget for the site's JavaScript, and the
 audit with the display running. Up to three groups of receiver checks run
 in parallel, each with its own browser and profile. The display audit
-distributes its page and width pairs across three groups. The receiver tests
+always distributes all 60 page and width pairs across three groups, even
+when the groups run one at a time. The receiver tests
 read the display through its `inspect()`, driven by `test/support/display.ts`.
 Inspection records the characters drawn with the fallback glyph, including
 in script-drawn chrome. The receiver tests check that ordinary frames use none.
