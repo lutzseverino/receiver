@@ -41,7 +41,7 @@ the accessibility audit. Commands, from the repository root:
 | `pnpm check`                        | Type-checks the site with `astro check`.                              |
 | `pnpm lint`                         | Lints with oxlint; warnings fail.                                     |
 | `pnpm format`, `pnpm format:check`  | Formats, or checks the formatting of, the site's files with Prettier. |
-| `pnpm test`                         | Runs `test/*.test.ts`, one file at a time.                            |
+| `pnpm test`                         | Runs `test/*.test.ts` with up to four files at a time.                |
 | `pnpm ui:add <component...>`        | Adds shadcn components to `src/components/ui/`.                       |
 | `pnpm ui:update`                    | Refreshes the installed shadcn components.                            |
 | `pnpm ui:check`                     | Fails when `src/components/ui/` differs from its recorded checksums.  |
@@ -55,9 +55,12 @@ pnpm validate
 .repo-standards/runtime/node_modules/.bin/repo-standards check --json
 ```
 
-`pnpm validate` runs `ui:check`, `check`, `lint`, `format:check`, `test` and
-`build` in that order. The `Validate` workflow runs it for every pull request
-on Node.js 24 and 26.
+`pnpm validate` runs `ui:check`, `check`, `lint` and `format:check` in parallel
+and waits for all four to pass. It then runs `pnpm test --build`, which runs
+`pnpm build` before the tests. With `SITE_PROJECTS=fixture`, tests take a
+private copy of that fresh `dist/` for the published pages. With live project
+data, tests build their own published pages from the fixture. The `Validate`
+workflow runs on Node.js 24 and 26 for every pull request.
 
 ## Projects
 
@@ -85,8 +88,15 @@ of 2026-11-01 and their GitHub metadata as of 2026-11-02.
 
 ## Tests
 
-The tests use Node's test runner with no test framework. Those that need the
-site build it once per file into a temporary folder under `node_modules/`.
+The tests use Node's test runner with no test framework. `scripts/test.ts`
+starts the longer browser files first, with each file in its own process.
+Standalone `pnpm test` builds the site once with published posts and once
+with fixture posts. Test files share the two outputs for reads and serving.
+Each run owns fresh temporary outputs under `node_modules/` and removes them
+on exit. A direct `node --test test/<name>.test.ts` builds what that file
+needs. A test supplying its own posts folder always runs a local build,
+including the tests that expect a build to fail.
+
 Every built or served site reads the projects from the fixture, and no test
 reaches GitHub. `readme.test.ts` and `projects.test.ts` check what each README
 and GitHub answer gives a project, and how the allowlist and failures are
@@ -100,12 +110,14 @@ Protocol over Node's own WebSocket (`test/support/browser.ts`), with no
 browser package. They check every page without JavaScript at 320, 360 and
 390 px and on a desktop, audit every page with axe-core's WCAG 2.2 A and AA
 rules, and exercise the reply page's script and the first-visit language
-redirect. The audit serves the pages with a content security policy that
-stops their scripts, since axe needs the tab's timers.
+redirect. For each width the plain-page checks navigate one tab through all
+pages, loading a fresh document for each. The layout checks disable JavaScript.
+The audit uses separate tabs and a content security policy that stops page
+scripts, since axe needs the tab's timers.
 
 The production build has no posts, as the site launches. `wire.test.ts`
-builds the site a second time from the test posts in `test/fixtures/posts/`
-and checks the wire, the post pages, their dithered image and the feeds,
+uses the build from the test posts in `test/fixtures/posts/` to check
+the wire, the post pages, their dithered image and the feeds,
 parsing each feed as XML in the browser, and that the production build holds
 none of them. `posts.test.ts` checks each construct a post may and may not use,
 the front matter, translations, reading time and the dithering itself.
@@ -133,11 +145,13 @@ browser draws with software WebGL: the intro and its skipping, tuning and
 history, the keyboard and the pointer, NO SIGNAL, reduced motion, the plain
 page without WebGL, the remembered settings in every storage state, the
 loop's sleep, the 80 KB gzipped budget for the site's JavaScript, and the
-audit with the display running. It reads what the display draws through the
-display element's `inspect()`, driven by `test/support/display.ts`. Inspection
-records the characters drawn with the fallback glyph, including in
-script-drawn chrome. The receiver tests check that ordinary frames use none.
-`channels.test.ts` builds the site from the test posts and checks each
+audit with the display running. Up to three groups of receiver checks run
+in parallel, each with its own browser and profile. The display audit
+distributes its page and width pairs across three groups. The receiver tests
+read the display through its `inspect()`, driven by `test/support/display.ts`.
+Inspection records the characters drawn with the fallback glyph, including
+in script-drawn chrome. The receiver tests check that ordinary frames use none.
+`channels.test.ts` uses the site with test posts and checks each
 channel's layout on the display: home's log and its reception effect's idle
 rate, the projects split, its preview card and the row wipe, the wire's
 columns and its teleprinter, reply filling the display at every width,
