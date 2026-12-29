@@ -300,6 +300,22 @@ test("an alternate links to the published PNG of an inline JPEG from another fol
   );
 });
 
+test("links to an image source in the alternate point to the published PNG", async () => {
+  const dir = postsFolder({
+    "post.md":
+      FRONT_MATTER +
+      "[![Dial](./images/dial.png)](./images/dial.png)\n\n" +
+      "[Download][dial]\n\n[dial]: ./images/dial.png",
+    "images/dial.png": await png(64, 32),
+  });
+  const [post] = await loadPosts(dir);
+  const published = "https://lutzseverino.com/blog/post/dial.png";
+  assert.ok(post!.alternate.includes(`[![Dial](${published})](${published})`));
+  assert.ok(
+    post!.alternate.includes(`[Download][dial]\n\n[dial]: ${published}\n`),
+  );
+});
+
 test("the alternate keeps references and publishes the image from the first definition", async () => {
   const dir = postsFolder({
     "post.md":

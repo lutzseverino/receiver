@@ -30,6 +30,10 @@ test("discovery files cover routes and protect the reply address in all forms", 
   assert.match(llms, /\/es\/.*\/ca\//);
   assert.ok(!llms.includes("Proyectos"));
   assert.ok(!llms.includes("Projectes"));
+  assert.match(
+    site.read("blog/long-wave.md"),
+    /https:\/\/lutzseverino.com\/blog\/short-note\//,
+  );
   const encoded: string[] = [];
   for (const file of site.pages) {
     const doc = fromHtml(site.read(file));

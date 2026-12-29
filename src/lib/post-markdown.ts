@@ -23,6 +23,8 @@ export type PostMarkdown = {
   /** The body as HTML for the HTML layer, each image replaced by its
    * dithered version. Its top headings are h2s, under the post's title. */
   render(images: ReadonlyMap<string, RenderedImage>): string;
+  /** The body as Markdown with author headings and references preserved.
+   * URLs are absolute, using the published PNG for each mapped image URL. */
   alternate(images: ReadonlyMap<string, RenderedImage>, page: URL): string;
 };
 
@@ -119,15 +121,12 @@ export function readPostMarkdown(file: string, markdown: string): PostMarkdown {
       definitions.set(node.identifier, node);
   });
   const imageTypes = ["image", "imageReference"] as const;
-  const imageReferences = new Set<string>();
   const images = new Set<string>();
   const imageSource = (node: Image | ImageReference) =>
     node.type === "image" ? node : definitions.get(node.identifier);
   visit(tree, imageTypes, (node) => {
     const source = imageSource(node);
-    if (!source) return;
-    if (node.type === "imageReference") imageReferences.add(node.identifier);
-    images.add(source.url);
+    if (source) images.add(source.url);
   });
 
   const renderedImage = (
@@ -167,13 +166,8 @@ export function readPostMarkdown(file: string, markdown: string): PostMarkdown {
     },
     alternate(rendered, page) {
       const copy = structuredClone(tree);
-      const references = new Set(imageReferences);
       visit(copy, ["image", "link", "definition"] as const, (node) => {
-        const image =
-          node.type === "image" ||
-          (node.type === "definition" && references.delete(node.identifier));
-        const url = image ? renderedImage(node.url, rendered).src : node.url;
-        node.url = new URL(url, page).href;
+        node.url = new URL(rendered.get(node.url)?.src ?? node.url, page).href;
       });
       return toMarkdown(copy);
     },
