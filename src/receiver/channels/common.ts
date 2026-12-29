@@ -36,11 +36,16 @@ export const BLINK_MS = 480;
 export const textOf = (element: Element | null | undefined) =>
   displayText(element?.textContent ?? "").trim();
 
+export function backLink({ signal, channel, path, channelLink }: Page) {
+  return signal && channel && path !== channel.path
+    ? channelLink(channel.id)
+    : undefined;
+}
+
 /** A page inside a channel, as a project or a post, starts with the way back
  * to its channel's list: `◄` and the channel's name, its real link. */
 export function backLine(page: Page): Line | null {
-  if (!page.channel || page.path === page.channel.path) return null;
-  const link = page.channelLink(page.channel.id);
+  const link = backLink(page);
   if (!link) return null;
   return {
     segments: [

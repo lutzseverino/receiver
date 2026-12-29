@@ -5,7 +5,11 @@ import { textLines } from "../src/receiver/layout.ts";
 
 import { LOCALES, localePath, type SiteLocale } from "../src/i18n/locales.ts";
 import { CHANNELS } from "../src/lib/channels.ts";
-import { backLine, readPage } from "../src/receiver/channels/common.ts";
+import {
+  backLine,
+  backLink,
+  readPage,
+} from "../src/receiver/channels/common.ts";
 import { readHome } from "../src/receiver/channels/home.ts";
 import { readProjects } from "../src/receiver/channels/projects.ts";
 import { readReply } from "../src/receiver/channels/reply.ts";
@@ -39,16 +43,22 @@ test("the generic display layout draws linked text in Node without installing DO
 });
 
 test("the channel key finds the real back link in reordered navigation", () => {
-  const page = parsePage(
-    '<header><nav><a data-channel="wire" href="/es/blog/">Cable</a><a data-channel="home" href="/es/">Inicio</a><a data-channel="reply" href="/es/contact/">Respuesta</a><a data-channel="projects" href="/es/projects/">Proyectos</a></nav></header><main><h1>A project</h1></main>',
-    "/es/projects/example/",
-  );
+  const html =
+    '<header><nav><a data-channel="wire" href="/es/blog/">Cable</a><a data-channel="home" href="/es/">Inicio</a><a data-channel="reply" href="/es/contact/">Respuesta</a><a data-channel="projects" href="/es/projects/">Proyectos</a></nav></header><main><h1>A project</h1></main>';
+  const page = parsePage(html, "/es/projects/example/");
   const target = page.main.ownerDocument.querySelector(
     'a[href="/es/projects/"]',
   );
   assert.ok(target);
   assert.equal(page.channelLink("projects"), target);
+  assert.equal(backLink(page), target);
   assert.equal(backLine(page)?.segments[0]?.target, target);
+  assert.equal(backLink(parsePage(html, "/es/projects/")), undefined);
+  const missing = html.replace("<main>", '<main data-signal="none">');
+  assert.equal(
+    backLink(parsePage(missing, "/es/projects/missing/")),
+    undefined,
+  );
 });
 
 test("the project stack keeps punctuation within an item and stays inline in cards", () => {

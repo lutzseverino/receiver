@@ -342,6 +342,32 @@ test("the wheel and a touch drag scroll the page", async () => {
   await close(touch);
 });
 
+test("Escape on the projects list keeps the query and leaves its channel link alone", async (t) => {
+  const tab = await open("/projects/?ref=x", { reducedMotion: true });
+  t.after(() => close(tab));
+  await idle(tab);
+  const channelLink = 'header a[data-channel="projects"]';
+  await tab.evaluate((selector) => {
+    const link = document.querySelector<HTMLAnchorElement>(selector)!;
+    link.addEventListener("click", () => {
+      link.dataset.activated = "true";
+    });
+  }, channelLink);
+  await press(tab, "Escape");
+  assert.deepEqual(
+    await tab.evaluate(
+      (selector) => ({
+        activated: document
+          .querySelector(selector)
+          ?.getAttribute("data-activated"),
+        search: location.search,
+      }),
+      channelLink,
+    ),
+    { activated: null, search: "?ref=x" },
+  );
+});
+
 test("reordered navigation preserves Escape, presets, display links and the sound and language keys", async () => {
   const tab = await open("/projects/repo-standards/", { width: 1280 });
   const reverseChannels = () =>

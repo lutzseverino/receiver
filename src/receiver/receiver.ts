@@ -13,7 +13,7 @@
 import { defaultPath, DEFAULT_LOCALE } from "../i18n/locales.ts";
 import { CHANNELS, channelOf, type Channel } from "../lib/channels.ts";
 import { displayLabel, displayText, glyph, glyph8, signal } from "./font.ts";
-import { readPage } from "./channels/common.ts";
+import { backLink, readPage } from "./channels/common.ts";
 import { channelLayouts } from "./channels.ts";
 import { bigText, bigWidth } from "./draw.ts";
 import { textLines, type Grid, type Line, type PutOptions } from "./layout.ts";
@@ -1267,9 +1267,7 @@ export async function startReceiver({
         );
         links[(current + 1) % links.length]?.click();
       } else if (key === "Escape") {
-        // a project or a post returns to its channel's list
-        if (page.signal && page.channel)
-          page.channelLink(page.channel.id)?.click();
+        backLink(page)?.click();
       } else {
         const rows: Record<string, number> = {
           ArrowDown: 1,
