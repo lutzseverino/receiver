@@ -3,8 +3,6 @@ import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fromHtml } from "hast-util-from-html";
 import { toMdast } from "hast-util-to-mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { visit } from "unist-util-visit";
 import { toMarkdown } from "mdast-util-to-markdown";
 import type { Element, Root, RootContent } from "hast";
 import sharp from "sharp";
@@ -87,18 +85,16 @@ async function displaySvg(main: Element, root: string): Promise<string> {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#080e18"/><g fill="#62a8ff">${dots}</g></svg>`;
 }
 
-export async function buildDiscovery(
-  dir: URL,
-  postsDirectory?: string,
-): Promise<void> {
+export async function buildDiscovery(dir: URL): Promise<void> {
   const root = dir.pathname;
   const write = async (name: string, data: string | Buffer) => {
     const file = path.join(root, name);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, data);
   };
+  const files = new Set(await readdir(root, { recursive: true }));
   const pages = await Promise.all(
-    (await readdir(root, { recursive: true }))
+    [...files]
       .filter((f) => f.endsWith(".html"))
       .sort()
       .map(async (file) => {
@@ -127,58 +123,14 @@ export async function buildDiscovery(
       (p) => p.pathname === defaultPath(page.pathname),
     )!;
     const contact = defaultPath(page.pathname) === "/contact/";
-    let markdown: string;
-    const slug = /^\/blog\/([^/]+)\/$/.exec(defaultPath(page.pathname))?.[1];
-    if (slug) {
-      const source = await readFile(
-        path.join(
-          postsDirectory ?? new URL("../../posts/", import.meta.url).pathname,
-          `${slug}.md`,
-        ),
-        "utf8",
+    const alternate = markdownPath(page.pathname);
+    if (!files.has(alternate.slice(1)))
+      await write(
+        alternate,
+        contact
+          ? `# Reply\n\nWrite to ${OWNER_NAME} through the [reply page](${absolute("/contact/")}).\n`
+          : toMarkdown(toMdast(english.main)),
       );
-      const body = fromMarkdown(
-        source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, ""),
-      );
-      const definitions = new Map<string, string>();
-      visit(body, "definition", (node) => {
-        definitions.set(node.identifier, node.url);
-      });
-      const publishedImages = elements(english.main, "img");
-      const imageUrls = new Map<string, string>();
-      let imageIndex = 0;
-      visit(body, (node) => {
-        const source =
-          node.type === "image"
-            ? node.url
-            : node.type === "imageReference"
-              ? definitions.get(node.identifier)
-              : undefined;
-        if (source)
-          imageUrls.set(
-            source,
-            String(publishedImages[imageIndex++].properties.src),
-          );
-      });
-      visit(body, (node) => {
-        if (
-          node.type === "link" ||
-          node.type === "image" ||
-          node.type === "definition"
-        ) {
-          node.url = new URL(
-            imageUrls.get(node.url) ?? node.url,
-            english.url,
-          ).href;
-        }
-      });
-      markdown = `# ${english.title}\n\n${toMarkdown(body)}`;
-    } else if (contact) {
-      markdown = `# Reply\n\nWrite to ${OWNER_NAME} through the [reply page](${absolute("/contact/")}).\n`;
-    } else {
-      markdown = toMarkdown(toMdast(english.main));
-    }
-    await write(markdownPath(page.pathname), markdown);
     const cardMain = contact
       ? elements(
           fromHtml(
