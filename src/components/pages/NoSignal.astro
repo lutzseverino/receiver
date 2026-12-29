@@ -1,17 +1,21 @@
 ---
 // NO SIGNAL: what the receiver shows for an address that matches no page.
-// GitHub Pages serves `/404.html` for every such address; each language has
-// its own at `/<locale>/404.html` (`astro.config.mjs`), and the language
-// links lead to them. The language a link chooses is saved, but the page
-// never sends a visit on to another language, since that page would be
-// missing too.
+// GitHub Pages serves `/404.html` for every missing address. On a direct
+// visit, the root page's head sends a locale-prefixed address to that
+// language's NO SIGNAL page at `/<locale>/404.html`.
 import { format } from "@/i18n/format";
-import { localePath, type Locale } from "@/i18n/locales";
+import {
+  DEFAULT_LOCALE,
+  LOCALES,
+  localePath,
+  type Locale,
+} from "@/i18n/locales";
 import Base from "@/layouts/Base.astro";
 
 type Props = { locale: Locale };
 
 const { locale } = Astro.props;
+const localizedSegments = LOCALES.slice(1).map((tag) => tag.toLowerCase());
 ---
 
 <Base
@@ -23,6 +27,15 @@ const { locale } = Astro.props;
   path="/404.html"
   signal={false}
 >
+  <Fragment slot="head">
+    {locale === DEFAULT_LOCALE && <script define:vars={{ localizedSegments }}>
+      const { pathname } = location;
+      const segment = pathname.split("/")[1];
+      const target = `/${segment}/404.html`;
+      if (localizedSegments.includes(segment) && pathname !== target)
+        location.replace(target);
+    </script>}
+  </Fragment>
   <h1>{format(locale, "signal.heading")}</h1>
   <p>{format(locale, "signal.body")}</p>
   <p>

@@ -91,9 +91,27 @@ test("choosing English keeps English pages for a Spanish browser", async () => {
   await again.close();
 });
 
-test("NO SIGNAL never sends a visit on to another language", async () => {
+test("a missing unprefixed address stays on English NO SIGNAL", async () => {
   const tab = await visit("/no-such-page/", ["es"]);
   assert.deepEqual(await where(tab), { path: "/no-such-page/", lang: "en" });
+  await tab.close();
+});
+
+test("a missing Spanish address opens Spanish NO SIGNAL despite a saved language", async () => {
+  const tab = await visit("/es/no-such-page/", ["en"], { locale: "ca" });
+  assert.deepEqual(await where(tab), { path: "/es/404.html", lang: "es" });
+  await tab.close();
+});
+
+test("a nested missing Catalan address opens Catalan NO SIGNAL", async () => {
+  const tab = await visit("/ca/blog/no-such-page/", ["es"]);
+  assert.deepEqual(await where(tab), { path: "/ca/404.html", lang: "ca" });
+  await tab.close();
+});
+
+test("a missing address starting like a locale stays on English NO SIGNAL", async () => {
+  const tab = await visit("/essay/", ["es"]);
+  assert.deepEqual(await where(tab), { path: "/essay/", lang: "en" });
   await tab.close();
 });
 
