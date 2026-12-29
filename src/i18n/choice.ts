@@ -105,7 +105,7 @@ export function localeChoice(locales: readonly string[]) {
 /** The inline script that runs before the first paint. It always saves a
  * choice the address names, as a language link's `?locale=` does, and
  * strips it from the address. With `redirect`, it then sends the visit on to
- * the visitor's language; without, as on NO SIGNAL, the page stays. */
+ * the visitor's language. NO SIGNAL disables this preference redirect. */
 export const localeScript = ({ redirect }: { redirect: boolean }) => `(() => {
   const choice = (${localeChoice.toString()})(${JSON.stringify(LOCALES)});
   const { chosen, search } = choice.query(location.search);
