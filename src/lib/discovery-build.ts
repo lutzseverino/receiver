@@ -2,13 +2,13 @@
 import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fromHtml } from "hast-util-from-html";
-import { toMdast } from "hast-util-to-mdast";
+import { defaultHandlers, toMdast, type Options } from "hast-util-to-mdast";
 import { toMarkdown } from "mdast-util-to-markdown";
 import type { Element, Root, RootContent } from "hast";
 import sharp from "sharp";
 import { parseHTML } from "linkedom";
 import { toHtml } from "hast-util-to-html";
-import { textLines, type Line } from "../receiver/layout.ts";
+import { textLines } from "../receiver/layout.ts";
 import { OWNER_NAME } from "../config.ts";
 import { format } from "../i18n/format.ts";
 import { LOCALES, defaultPath } from "../i18n/locales.ts";
@@ -36,28 +36,29 @@ const escapeXml = (value: string) =>
     (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!,
   );
 
+const markdownOptions: Options = {
+  handlers: {
+    ul(state, node) {
+      const classes = node.properties.className;
+      if (!Array.isArray(classes) || !classes.includes("stack"))
+        return defaultHandlers.ul(state, node);
+      const value = node.children
+        .map((item) => text(item).trim())
+        .filter(Boolean)
+        .join(" ");
+      return { type: "text", value };
+    },
+  },
+};
+
 /** Render text with the display's 5×8 glyphs, blue round dots on dark.
  * Cards take the page's HTML content, never a separately maintained caption. */
 async function displaySvg(main: Element, root: string): Promise<string> {
-  const { document, HTMLElement, Node } = parseHTML(
-    `<html><body>${toHtml(main)}</body></html>`,
+  const { document } = parseHTML(toHtml(main));
+  const lines = textLines(
+    document.querySelector("main") as unknown as HTMLElement,
+    62,
   );
-  // The receiver's generic HTML renderer uses browser DOM classes. Supply
-  // this isolated document's classes only for the synchronous layout call.
-  const previous = {
-    HTMLElement: globalThis.HTMLElement,
-    Node: globalThis.Node,
-  };
-  let lines: Line[];
-  try {
-    Object.assign(globalThis, { HTMLElement, Node });
-    lines = textLines(
-      document.querySelector("main") as unknown as HTMLElement,
-      62,
-    );
-  } finally {
-    Object.assign(globalThis, previous);
-  }
   let dots = "";
   for (const [row, line] of lines.slice(0, 22).entries()) {
     if (line.image) {
@@ -131,7 +132,7 @@ export async function buildDiscovery(dir: URL): Promise<void> {
         alternate,
         contact
           ? `# Reply\n\nWrite to ${OWNER_NAME} through the [reply page](${absolute("/contact/")}).\n`
-          : toMarkdown(toMdast(english.main)),
+          : toMarkdown(toMdast(english.main, markdownOptions)),
       );
     const cardMain = contact
       ? elements(

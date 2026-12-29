@@ -15,6 +15,7 @@ const current = channelOf(path);
     {CHANNELS.map((channel) => (
       <li>
         <a
+          data-channel={channel.id}
           href={localePath(locale, channel.path)}
           aria-current={
             current?.id !== channel.id

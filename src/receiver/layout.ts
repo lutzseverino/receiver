@@ -5,18 +5,9 @@
 // controls as wrapped lines of 5×8 cells. Every link or control it draws
 // keeps its real element as its target, which a click on the display
 // activates and whose focus the display marks with ►.
-import type { Channel } from "../lib/channels.ts";
+import type { Page } from "./channels/common.ts";
 import { displayLabel, displayText, type glyph } from "./font.ts";
 import type { Sound } from "./sound.ts";
-
-/** The page the display shows: its HTML layer's `main`, its path in the
- * default locale, its channel, and whether it is NO SIGNAL. */
-export type Page = {
-  main: HTMLElement;
-  path: string;
-  channel: Channel | undefined;
-  signal: boolean;
-};
 
 /** The display's grid, as a channel layout draws on it. Columns and rows
  * count cells; `x` and `y` count dots, five across and eight down a cell. */
@@ -168,14 +159,20 @@ const isHidden = (element: Element) =>
   SKIPPED.has(element.tagName) ||
   element.closest("[hidden], [aria-hidden=true]") !== null;
 
+const ELEMENT_NODE = 1;
+const TEXT_NODE = 3;
+const isElement = (node: Node): node is HTMLElement =>
+  node.nodeType === ELEMENT_NODE;
+
 const isBlock = (node: Node): node is HTMLElement =>
-  node instanceof HTMLElement &&
+  isElement(node) &&
+  !node.matches("ul.stack") &&
   (BLOCKS.has(node.tagName) ||
     (node.tagName === "IMG" &&
       [...(node.parentElement?.childNodes ?? [])].every(
         (sibling) =>
           sibling === node ||
-          (sibling.nodeType === Node.TEXT_NODE && !sibling.textContent?.trim()),
+          (sibling.nodeType === TEXT_NODE && !sibling.textContent?.trim()),
       )));
 
 /** Stands for a run of sibling nodes, as `inline` reads them. */
@@ -190,7 +187,7 @@ function inline(
 ): Segment[] {
   const segments: Segment[] = [];
   for (const child of node.childNodes) {
-    if (child.nodeType === Node.TEXT_NODE) {
+    if (child.nodeType === TEXT_NODE) {
       segments.push({
         text: displayText(child.textContent ?? ""),
         brightness,
@@ -198,7 +195,15 @@ function inline(
       });
       continue;
     }
-    if (!(child instanceof HTMLElement) || isHidden(child)) continue;
+    if (!isElement(child) || isHidden(child)) continue;
+    if (child.matches("ul.stack")) {
+      segments.push({
+        text: displayText(child.textContent ?? ""),
+        brightness,
+        target,
+      });
+      continue;
+    }
     switch (child.tagName) {
       case "A":
         segments.push(...inline(child, 1, child));

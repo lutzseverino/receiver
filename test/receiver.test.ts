@@ -342,9 +342,52 @@ test("the wheel and a touch drag scroll the page", async () => {
   await close(touch);
 });
 
-test("Esc on a project page tunes to the projects; 1 to 4 tune to home, projects, wire and reply; m toggles the sound and l the language", async () => {
+test("Escape on the projects list keeps the query and leaves its channel link alone", async (t) => {
+  const tab = await open("/projects/?ref=x", { reducedMotion: true });
+  t.after(() => close(tab));
+  await idle(tab);
+  const channelLink = 'header a[data-channel="projects"]';
+  await tab.evaluate((selector) => {
+    const link = document.querySelector<HTMLAnchorElement>(selector)!;
+    link.addEventListener("click", () => {
+      link.dataset.activated = "true";
+    });
+  }, channelLink);
+  await press(tab, "Escape");
+  assert.deepEqual(
+    await tab.evaluate(
+      (selector) => ({
+        activated: document
+          .querySelector(selector)
+          ?.getAttribute("data-activated"),
+        search: location.search,
+      }),
+      channelLink,
+    ),
+    { activated: null, search: "?ref=x" },
+  );
+});
+
+test("reordered navigation preserves Escape, presets, display links and the sound and language keys", async () => {
   const tab = await open("/projects/repo-standards/", { width: 1280 });
-  await skipIntro(tab);
+  const reverseChannels = () =>
+    tab.evaluate(() => {
+      const list = document.querySelector("header nav ul")!;
+      list.append(...[...list.children].reverse());
+    });
+  const project = await skipIntro(tab);
+  assert.ok(
+    project.regions.some(
+      (region) =>
+        region.text.includes("◄ PROJECTS") && region.href === "/projects/",
+    ),
+  );
+  await reverseChannels();
+  await tab.evaluate(() => {
+    document
+      .querySelector("header nav a[aria-current]")!
+      .removeAttribute("aria-current");
+  });
   await press(tab, "Escape");
   await tunedTo(tab, "/projects/");
   for (const [key, pathname] of [
@@ -353,7 +396,20 @@ test("Esc on a project page tunes to the projects; 1 to 4 tune to home, projects
     ["3", "/blog/"],
     ["4", "/contact/"],
   ]) {
-    // a tune moves focus to the h1, where keys still tune
+    // A tune replaces the links and focuses the new heading.
+    await reverseChannels();
+    if (key === "2") {
+      await until(
+        async () =>
+          (await inspect(tab))?.regions.some(
+            (region) =>
+              region.text.trim() === "Projects" &&
+              region.href === "/projects/" &&
+              region.row > 3,
+          ),
+        "home's projects link after reordering",
+      );
+    }
     await press(tab, key!);
     await tunedTo(tab, pathname!);
   }

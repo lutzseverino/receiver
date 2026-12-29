@@ -34,6 +34,10 @@ test("discovery files cover routes and protect the reply address in all forms", 
     site.read("blog/long-wave.md"),
     /https:\/\/lutzseverino.com\/blog\/short-note\//,
   );
+  assert.match(
+    site.read("projects/repo-standards.md"),
+    /TypeScript · Node\.js 24 or 26 · Python 3/,
+  );
   const encoded: string[] = [];
   for (const file of site.pages) {
     const doc = fromHtml(site.read(file));

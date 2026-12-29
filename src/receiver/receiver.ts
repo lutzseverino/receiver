@@ -13,15 +13,10 @@
 import { defaultPath, DEFAULT_LOCALE } from "../i18n/locales.ts";
 import { CHANNELS, channelOf, type Channel } from "../lib/channels.ts";
 import { displayLabel, displayText, glyph, glyph8, signal } from "./font.ts";
+import { backLink, readPage } from "./channels/common.ts";
 import { channelLayouts } from "./channels.ts";
 import { bigText, bigWidth } from "./draw.ts";
-import {
-  textLines,
-  type Grid,
-  type Line,
-  type Page,
-  type PutOptions,
-} from "./layout.ts";
+import { textLines, type Grid, type Line, type PutOptions } from "./layout.ts";
 import {
   scratches,
   Texture,
@@ -213,7 +208,7 @@ export async function startReceiver({
   const ghost = document.createElement("canvas");
 
   let cells!: Cells;
-  let page = readPage();
+  let page = readPage(document, location.pathname);
   let lines: Line[] = [];
   let scroll = 0;
   let reveal = Infinity;
@@ -253,32 +248,11 @@ export async function startReceiver({
     filament: 18,
   };
 
-  function readPage(): Page {
-    const main = document.querySelector("main")!;
-    const path = defaultPath(location.pathname);
-    return {
-      main,
-      path,
-      channel: channelOf(path),
-      signal: main.dataset.signal !== "none",
-    };
-  }
-
-  const channelLinks = () => [
-    ...document.querySelectorAll<HTMLAnchorElement>("header nav a"),
-  ];
-  const languageLinks = () => [
-    ...document.querySelectorAll<HTMLAnchorElement>("footer nav a[hreflang]"),
-  ];
-  const control = (name: string) =>
-    document.querySelector<HTMLButtonElement>(`[data-control="${name}"]`);
   const layoutOf = () => layouts.find((layout) => layout.claims(page));
 
   /** The channel's name, as the header and the channel bar show it. */
   const channelName = (channel: Channel | undefined) =>
-    channel
-      ? displayLabel(channelLinks()[CHANNELS.indexOf(channel)]?.textContent)
-      : "";
+    channel ? displayLabel(page.channelLink(channel.id)?.textContent) : "";
 
   // ---- the grid ----
 
@@ -351,11 +325,11 @@ export async function startReceiver({
   // ---- the bottom bar: the language label, PLAIN and SOUND ----
 
   function bar() {
-    const languages = languageLinks();
+    const { languages } = page;
     const codes = languages.map((link) =>
       (link.getAttribute("hreflang") ?? "").toUpperCase(),
     );
-    const soundButton = control("sound");
+    const soundButton = page.control("sound");
     const soundText = displayLabel(
       sound.on ? soundButton?.dataset.on : soundButton?.dataset.off,
     );
@@ -368,7 +342,7 @@ export async function startReceiver({
         ? spaced
         : "·";
     const languageWidth = codes.join(sep).length;
-    const plainButton = control("plain");
+    const plainButton = page.control("plain");
     const plainText = displayLabel(plainButton?.textContent);
     // the scroll indicator, PLAIN, the language label and SOUND on one row
     const single =
@@ -519,15 +493,14 @@ export async function startReceiver({
     };
 
     const channelBar = (count = CHANNELS.length) => {
-      const links = channelLinks();
       const labels = CHANNELS.map(
         (channel, i) => ` ${i + 1} ${channelName(channel)} `,
       );
       const full = labels.join(" ");
       const compact = full.length > cols;
       let c = compact ? 0 : Math.floor((cols - full.length) / 2);
-      CHANNELS.forEach((_, i) => {
-        const link = links[i];
+      CHANNELS.forEach((channel, i) => {
+        const link = page.channelLink(channel.id);
         const current = !!link?.hasAttribute("aria-current");
         const label = compact && !current ? ` ${i + 1} ` : labels[i]!;
         if (i < count)
@@ -1031,7 +1004,7 @@ export async function startReceiver({
     });
     const text = page.signal
       ? channelName(page.channel)
-      : displayLabel(page.main.querySelector("h1")?.textContent);
+      : displayLabel(page.heading?.textContent);
     const order = [...text].map(() => Math.random() * 0.85);
     await tween(650, (t) => {
       state.name = {
@@ -1146,7 +1119,7 @@ export async function startReceiver({
     delete display.dataset.state;
     layoutOf()?.enter?.(page, previous, performance.now());
     // focus moves to the new page's heading, and its title is announced
-    const heading = page.main.querySelector("h1");
+    const heading = page.heading;
     if (heading) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
@@ -1185,7 +1158,7 @@ export async function startReceiver({
     }
     if (push) history.pushState(null, "", url.href);
     shown = location.pathname + location.search;
-    page = readPage();
+    page = readPage(document, location.pathname);
     for (const script of scripts) {
       const run = document.createElement("script");
       for (const { name, value } of script.attributes)
@@ -1205,14 +1178,14 @@ export async function startReceiver({
   // ---- input ----
 
   function syncControls() {
-    const soundButton = control("sound");
+    const soundButton = page.control("sound");
     if (soundButton) {
       soundButton.hidden = false;
       soundButton.setAttribute("aria-pressed", String(sound.on));
     }
-    const plainButton = control("plain");
+    const plainButton = page.control("plain");
     if (plainButton) plainButton.hidden = false;
-    const displayButton = control("display");
+    const displayButton = page.control("display");
     if (displayButton) displayButton.hidden = true;
   }
 
@@ -1278,25 +1251,24 @@ export async function startReceiver({
         return;
       const rowsShown = bodyRows();
       const key = event.key;
-      if (/^[1-9]$/.test(key)) channelLinks()[Number(key) - 1]?.click();
-      else if (
+      if (/^[1-9]$/.test(key)) {
+        const channel = CHANNELS[Number(key) - 1];
+        if (channel) page.channelLink(channel.id)?.click();
+      } else if (
         key === "Enter" &&
         !(event.target instanceof Element && event.target.closest("a, button"))
       )
         layoutOf()?.press?.(performance.now());
-      else if (key === "m") control("sound")?.click();
+      else if (key === "m") page.control("sound")?.click();
       else if (key === "l") {
-        const links = languageLinks();
+        const links = page.languages;
         const current = links.findIndex(
           (link) => link.getAttribute("aria-current") === "page",
         );
         links[(current + 1) % links.length]?.click();
-      } else if (key === "Escape")
-        // a project or a post returns to its channel's list
-        document
-          .querySelector<HTMLAnchorElement>('header nav a[aria-current="true"]')
-          ?.click();
-      else {
+      } else if (key === "Escape") {
+        backLink(page)?.click();
+      } else {
         const rows: Record<string, number> = {
           ArrowDown: 1,
           ArrowUp: -1,
@@ -1557,8 +1529,8 @@ export async function startReceiver({
     status.remove();
     root.classList.remove("receiving");
     sound.close();
-    for (const name of ["sound", "plain"]) {
-      const button = control(name);
+    for (const name of ["sound", "plain"] as const) {
+      const button = page.control(name);
       if (button) button.hidden = true;
     }
   }

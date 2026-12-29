@@ -252,6 +252,17 @@ article img {
 .facts dd {
   margin: 0;
 }
+.facts .stack {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts .stack li {
+  display: inline;
+  padding: 0;
+  border: 0;
+}
 .project-links {
   display: flex;
   flex-wrap: wrap;

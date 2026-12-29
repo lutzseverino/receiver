@@ -26,9 +26,8 @@ import {
   type Grid,
   type LayoutContext,
   type Line,
-  type Page,
 } from "../layout.ts";
-import { backLine, textOf } from "./common.ts";
+import { backLine, textOf, type Page } from "./common.ts";
 import { rowReveal } from "./row-reveal.ts";
 
 /** RDS's programme service name: 8 characters, which a project's page
@@ -44,62 +43,73 @@ type Fact = { key: string; label: string; value: string; dated: boolean };
 
 /** A project as its page's HTML carries it. */
 type Project = {
+  element: Element;
   open: HTMLAnchorElement | null;
   name: string;
   onAir: string | null;
   tagline: string;
   facts: Fact[];
+  stack: string[];
   site: HTMLAnchorElement | null;
   source: HTMLAnchorElement | null;
   lead: string;
 };
 
-const text = textOf;
-
 function readProject(element: Element): Project {
+  const open = element.querySelector<HTMLAnchorElement>(":scope > a[href]");
   return {
-    open:
-      element.querySelector<HTMLAnchorElement>("a[href]:not([data-link])") ??
-      null,
-    name:
-      text(element.querySelector("h1")) ||
-      text(element.querySelector("a[href]:not([data-link])")),
-    onAir: element.querySelector(".on-air")
-      ? displayLabel(element.querySelector(".on-air")!.textContent)
-      : null,
-    tagline: text(element.querySelector(".tagline")),
-    facts: [...element.querySelectorAll<HTMLElement>("[data-fact]")].map(
-      (fact) => ({
-        key: fact.dataset.fact!,
-        label: displayLabel(fact.querySelector("dt")?.textContent),
-        value: text(fact.querySelector("dd")),
-        dated: fact.querySelector("time") !== null,
-      }),
+    element,
+    open,
+    name: textOf(open ?? element.querySelector(":scope > h1")),
+    onAir: displayLabel(element.querySelector(".on-air")?.textContent) || null,
+    tagline: textOf(element.querySelector(".tagline")),
+    stack: [...element.querySelectorAll(".stack > li")].map((item) =>
+      textOf(item.querySelector(":scope > span")),
     ),
+    facts: [
+      ...element.querySelectorAll<HTMLElement>(
+        "[data-fact]:not([data-fact=stack])",
+      ),
+    ].map((fact) => ({
+      key: fact.dataset.fact!,
+      label: displayLabel(fact.querySelector("dt")?.textContent),
+      value: textOf(fact.querySelector("dd")),
+      dated: fact.querySelector("time") !== null,
+    })),
     site: element.querySelector<HTMLAnchorElement>('[data-link="site"]'),
     source: element.querySelector<HTMLAnchorElement>('[data-link="source"]'),
     lead: displayText((element as HTMLElement).dataset.lead ?? "").trim(),
   };
 }
 
-const fact = (project: Project, key: string) =>
-  project.facts.find((candidate) => candidate.key === key);
+export function readProjects(main: HTMLElement) {
+  const entries = main.querySelector<HTMLElement>(":scope > .entries");
+  const empty = main.querySelector(":scope > .empty");
+  return {
+    projects: [...(entries?.querySelectorAll(":scope > li") ?? [])].map(
+      readProject,
+    ),
+    openLabel: displayLabel(entries?.dataset.open) || null,
+    empty: displayLabel(empty?.textContent),
+    detail: entries || empty ? null : readProject(main),
+    lead: main.querySelector<HTMLElement>(":scope > .lead"),
+  };
+}
 
 /** The stack and the year it began, as the card's and the hero's meta. */
-const metaItems = (project: Project) =>
+const metaItems = ({ stack, facts }: Project) =>
   [
-    ...(fact(project, "stack")?.value.split(" · ") ?? []),
-    ...[fact(project, "since")]
-      .filter((since) => since !== undefined)
-      .map((since) => `${since.label} ${since.value}`),
+    ...stack,
+    ...facts
+      .filter(({ key }) => key === "since")
+      .map(({ label, value }) => `${label} ${value}`),
   ].map((item) => item.toUpperCase());
 
 /** The latest release and the last update; a project without a release
  * says so on its own. */
 const factItems = (project: Project) =>
-  ["release", "updated"]
-    .map((key) => fact(project, key))
-    .filter((found) => found !== undefined)
+  project.facts
+    .filter(({ key }) => key === "release" || key === "updated")
     .map((found) =>
       (found.dated
         ? `${found.label} ${found.value}`
@@ -181,13 +191,8 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
   let lastHover: HTMLElement | null = null;
   let lastFocus: Element | null = null;
   let wipeAt: number | null = null;
-  /** The project page's hero, as its lines laid it out. */
-  let pageHero: { project: Project; width: number } | null = null;
-
-  const listItems = (page: Page) => [
-    ...page.main.querySelectorAll(":scope > .entries > li"),
-  ];
-  const isList = (page: Page) => page.path === "/projects/";
+  let model: ReturnType<typeof readProjects>;
+  const isList = (page: Page) => page.path === page.channel?.path;
 
   function select(path: string | null, now: number) {
     if (path === selected) return;
@@ -199,20 +204,13 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
   const reveal = (grid: Grid, now: number) =>
     rowReveal(grid, now, wipeAt, WIPE_MS, "row");
 
-  function drawList(grid: Grid, page: Page, now: number) {
-    const projects = listItems(page).map(readProject);
-    const open = page.main.querySelector<HTMLElement>(".entries")?.dataset.open;
-    const openLabel = open ? displayLabel(open) : null;
+  function drawList(grid: Grid, now: number) {
+    const { projects, openLabel, empty } = model;
     const { top, bottom } = grid.body;
     const view = bottom - top + 1;
     const L = split(grid.cols);
     if (projects.length === 0) {
-      grid.put(
-        L.x0,
-        top,
-        displayLabel(page.main.querySelector(".empty")?.textContent),
-        0.8,
-      );
+      grid.put(L.x0, top, empty, 0.8);
       return;
     }
 
@@ -220,7 +218,9 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     // is in; else the one last selected
     const focused = document.activeElement;
     const indexOf = (element: Element | null) =>
-      element ? listItems(page).findIndex((li) => li.contains(element)) : -1;
+      element
+        ? projects.findIndex((project) => project.element.contains(element))
+        : -1;
     if (grid.hover !== lastHover) {
       lastHover = grid.hover;
       const i = indexOf(grid.hover);
@@ -405,10 +405,8 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     });
   }
 
-  function drawHero(grid: Grid) {
-    if (!pageHero) return;
-    const { project, width } = pageHero;
-    const { top, bottom, left } = grid.body;
+  function drawHero(grid: Grid, project: Project) {
+    const { top, bottom, left, width } = grid.body;
     const H = hero(project, width - 6);
     const A = clip(grid, top, bottom);
     const r0 = top + 2 - grid.scroll;
@@ -440,14 +438,11 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
   return {
     claims: (page) => page.signal && page.channel?.id === "projects",
     lines(page, width) {
-      if (isList(page)) {
-        pageHero = null;
-        return [];
-      }
+      model = readProjects(page.main);
+      const { detail: project, lead } = model;
+      if (!project) return [];
       // a project's page: the way back, the hero, painted over the rows
       // left for it, then the facts, the links and the lead
-      const project = readProject(page.main);
-      pageHero = { project, width };
       const H = hero(project, width - 6);
       const lines: Line[] = [];
       const blank = () => lines.push({ segments: [] });
@@ -474,7 +469,6 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
         }
         lines.push({ segments });
       }
-      const lead = page.main.querySelector<HTMLElement>(".lead");
       if (lead) {
         blank();
         lines.push(...textLines(lead, width));
@@ -483,9 +477,9 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     },
     mask: (grid, now) => reveal(grid, now)?.mask ?? null,
     // a project's page names the project, decoding while the wipe runs
-    name(grid, page, now) {
-      if (isList(page)) return null;
-      const name = displayLabel(page.main.querySelector("h1")?.textContent)
+    name(grid, _page, now) {
+      if (!model.detail) return null;
+      const name = displayLabel(model.detail.name)
         .slice(0, PS_LENGTH)
         .trimEnd();
       const wipe = reveal(grid, now);
@@ -498,9 +492,9 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
         )
         .join("");
     },
-    draw(grid, page, now) {
-      if (isList(page)) drawList(grid, page, now);
-      else drawHero(grid);
+    draw(grid, _page, now) {
+      if (!model.detail) drawList(grid, now);
+      else drawHero(grid, model.detail);
       const wipe = reveal(grid, now);
       if (wipe) {
         grid.saw("wipe");
