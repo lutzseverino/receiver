@@ -75,6 +75,15 @@ gives the latest release, the last push, the homepage and the creation year.
 A README without a tagline shows the repository's description, and one
 without a name the repository's name.
 
+To show a logo, commit the image in `src/assets/logos/` and set `logo` to
+its filename in the allowlist entry, for example `logo: repo-standards.png`.
+Choose a light mark on a transparent background for the dark plain page.
+The build crops to the lit shape and embeds the plain image and the display's
+dots in the HTML. A missing file or one that cannot be decoded as an image
+fails the build, naming the file and repository. Omit `logo` to leave the
+preview card and hero entirely to the words. README images, badges and
+avatars never supply a logo.
+
 The build uses the `GITHUB_TOKEN` its environment provides, as workflows do;
 without one, GitHub's unauthenticated limit of 60 requests an hour applies,
 and a build makes three requests per project. A missing or private repository,

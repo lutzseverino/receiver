@@ -228,7 +228,16 @@ article img {
   image-rendering: pixelated;
 }
 
-/* Projects: the ON AIR mark, a project's facts and its links. */
+/* Projects: the logo, ON AIR mark, facts and links. */
+img[data-logo] {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: 0.5em;
+}
+h1:has(> img[data-logo]) {
+  display: flex;
+  align-items: center;
+}
 .on-air {
   color: var(--phosphor);
   font-family: var(--font-mono);

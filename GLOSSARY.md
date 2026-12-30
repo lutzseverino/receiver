@@ -71,6 +71,10 @@ _Avoid_: not found, error page
 The ordered list of public GitHub repositories selected for the projects channel. Archived repositories are omitted from the channel.
 _Avoid_: whitelist
 
+**Logo**:
+The image a project's allowlist entry names for its preview card and the hero on its page.
+_Avoid_: avatar, badge
+
 **Tagline**:
 The project's one-sentence description, taken from its README header if available and from its GitHub repository description otherwise.
 _Avoid_: strapline

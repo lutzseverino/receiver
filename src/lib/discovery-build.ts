@@ -5,6 +5,7 @@ import { fromHtml } from "hast-util-from-html";
 import { defaultHandlers, toMdast, type Options } from "hast-util-to-mdast";
 import { toMarkdown } from "mdast-util-to-markdown";
 import type { Element, Root, RootContent } from "hast";
+import { visit } from "unist-util-visit";
 import sharp from "sharp";
 import { parseHTML } from "linkedom";
 import { toHtml } from "hast-util-to-html";
@@ -110,6 +111,18 @@ export async function buildDiscovery(dir: URL): Promise<void> {
         const pathname = new URL(url).pathname;
         const locale = String(elements(doc, "html")[0].properties.lang);
         const main = elements(doc, "main")[0];
+        // Decorative project logos carry no text for alternates or cards.
+        visit(main, "element", (node, index, parent) => {
+          if (
+            node.tagName === "img" &&
+            node.properties.dataLogo &&
+            parent &&
+            index !== undefined
+          ) {
+            parent.children.splice(index, 1);
+            return index;
+          }
+        });
         return {
           doc,
           links,

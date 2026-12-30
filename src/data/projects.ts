@@ -3,6 +3,7 @@
 // at build time (`github.ts`, `readme.ts`).
 import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
+import type { Logo } from "../lib/logo.ts";
 import { fixtureFetch } from "./fixture.ts";
 import { fetchProjects } from "./github.ts";
 
@@ -16,6 +17,8 @@ export type Release = {
 export type Project = {
   /** The repository's name, the `<repo>` of `/projects/<repo>/`. */
   id: string;
+  /** The allowlisted image and its display dots. */
+  logo?: Logo;
   /** The README's title, else the repository's name. */
   name: string;
   /** The README's lead sentence, else the repository's description. */
@@ -38,14 +41,13 @@ export type Project = {
   featured: boolean;
 };
 
-/** An allowlist entry: a repository, as `owner/repo`, and whether it is a
- * featured project. */
-export type AllowlistEntry = { repo: string; featured: boolean };
+/** An allowlist entry: a repository, as `owner/repo`, with its optional mark and logo. */
+export type AllowlistEntry = { repo: string; featured: boolean; logo?: string };
 
 const REPOSITORY = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 /** The allowlist in `text`, a YAML list of entries with a `repo` and an
- * optional `featured` flag, each repository listed once. */
+ * optional `featured` flag and `logo` filename, each repository listed once. */
 export function parseAllowlist(text: string): AllowlistEntry[] {
   const list: unknown = parseYaml(text) ?? [];
   if (!Array.isArray(list))
@@ -55,8 +57,13 @@ export function parseAllowlist(text: string): AllowlistEntry[] {
     const problem = (what: string) =>
       new Error(`The projects allowlist's entry ${index + 1} ${what}.`);
     if (typeof item !== "object" || item === null || Array.isArray(item))
-      throw problem("must have a repo and an optional featured flag");
-    const { repo, featured = false, ...rest } = item as Record<string, unknown>;
+      throw problem("must have a repo");
+    const {
+      repo,
+      featured = false,
+      logo,
+      ...rest
+    } = item as Record<string, unknown>;
     const unknown = Object.keys(rest);
     if (unknown.length > 0)
       throw problem(`has unknown keys: ${unknown.join(", ")}`);
@@ -64,13 +71,18 @@ export function parseAllowlist(text: string): AllowlistEntry[] {
       throw problem("must name its repository as owner/repo");
     if (typeof featured !== "boolean")
       throw problem("must set featured to true or false");
+    if (
+      logo !== undefined &&
+      (typeof logo !== "string" || !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(logo))
+    )
+      throw problem(`must name a logo file for ${repo} in src/assets/logos/`);
     // a project's page is /projects/<repo>/, so two owners' repositories of
     // the same name can't both be listed
     const id = repo.split("/")[1]!.toLowerCase();
     const listed = ids.get(id);
     if (listed) throw problem(`lists ${repo}, whose page would be ${listed}'s`);
     ids.set(id, repo);
-    return { repo, featured };
+    return { repo, featured, ...(logo && { logo }) };
   });
 }
 
