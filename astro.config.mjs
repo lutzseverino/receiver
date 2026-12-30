@@ -51,6 +51,9 @@ export default defineConfig({
     // the published posts' folder (src/data/posts.ts); only a test's build
     // points it elsewhere
     define: {
+      __LOGOS_DIRECTORY__: JSON.stringify(
+        fileURLToPath(new URL("./src/assets/logos/", import.meta.url)),
+      ),
       __POSTS_DIRECTORY__: JSON.stringify(
         fileURLToPath(new URL("./posts/", import.meta.url)),
       ),

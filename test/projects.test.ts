@@ -58,7 +58,11 @@ const ignore = () => {};
 
 test("the allowlist names the five projects in order, repo-standards featured", () => {
   assert.deepEqual(readAllowlist(), [
-    { repo: "lutzseverino/repo-standards", featured: true },
+    {
+      repo: "lutzseverino/repo-standards",
+      featured: true,
+      logo: "repo-standards.png",
+    },
     { repo: "lutzseverino/repo-canon", featured: false },
     { repo: "lutzseverino/scriptorium", featured: false },
     { repo: "lutzseverino/postern", featured: false },
@@ -66,7 +70,7 @@ test("the allowlist names the five projects in order, repo-standards featured", 
   ]);
 });
 
-test("an allowlist entry is a repository and an optional featured flag, each listed once", () => {
+test("an allowlist entry is a repository with optional featured and logo keys, each listed once", () => {
   assert.deepEqual(parseAllowlist(""), []);
   assert.deepEqual(parseAllowlist("[]"), []);
   for (const [text, problem] of [
@@ -74,6 +78,10 @@ test("an allowlist entry is a repository and an optional featured flag, each lis
     ["- a/b", /entry 1/],
     ["- repo: a", /entry 1.*owner\/repo/],
     ["- repo: a/b\n  featured: yes", /entry 1.*featured/],
+    ["- repo: a/b\n  logo: true", /entry 1.*logo/],
+    ["- repo: a/b\n  logo: ''", /entry 1.*logo/],
+    ["- repo: a/b\n  logo: ../file.png", /entry 1.*logo/],
+    ["- repo: a/b\n  logo: https://example.com/logo.png", /entry 1.*logo/],
     ["- repo: a/b\n  pinned: true", /entry 1.*pinned/],
     ["- repo: a/b\n- repo: c/B", /entry 2.*c\/B.*a\/b/],
   ] as const)
@@ -90,6 +98,7 @@ test("with the fixture, the projects are the allowlist's, in its order, with the
   const [repoStandards, , scriptorium, , hemiciclo] = projects;
   assert.deepEqual(repoStandards, {
     id: "repo-standards",
+    logo: repoStandards!.logo,
     name: "Repo Standards",
     tagline:
       "A CLI and agent skills for maintainers who publish and apply versioned repository standards.",
@@ -102,6 +111,8 @@ test("with the fixture, the projects are the allowlist's, in its order, with the
     updated: "2026-11-02",
     featured: true,
   });
+  assert.ok(repoStandards!.logo);
+  assert.ok(projects.slice(1).every((project) => !project.logo));
   assert.equal(repoStandards!.lead.length, 2);
   assert.deepEqual(scriptorium!.release, {
     tag: "scriptorium-v3.0.0",

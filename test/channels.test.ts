@@ -76,6 +76,10 @@ const drawn = (tab: Tab, pattern: RegExp, what = String(pattern)) =>
     return state?.rows.some((row) => pattern.test(row)) ? state : null;
   }, what);
 
+/** The dots at the logo's brightness in the composed frame. */
+const logoDots = async (tab: Tab) =>
+  (await inspect(tab, { brightness: 0.95 }))!.dots;
+
 const text = (state: Inspection) => state.rows.join("\n");
 
 // performance.now() a test can move forward, as if the visitor had left
@@ -146,6 +150,182 @@ test("with reduced motion, home shows the log whole, and no layout shows a wipe,
   });
 });
 
+/** Compare the whole lit pattern at the expected origin, including cells
+ * on the edges, with the build's dots. No text may share those cells. */
+async function checkLogo(tab: Tab, size: number, x: number, y: number) {
+  const state = await idle(tab);
+  const encoded = await tab.evaluate((small) => {
+    const { dataset } = document.querySelector<HTMLElement>(
+      "main img[data-logo]",
+    )!;
+    return small ? dataset.narrow! : dataset.logo!;
+  }, size === 40);
+  const bits = Buffer.from(encoded, "base64");
+  const expected = new Set<number>();
+  for (let i = 0; i < size * size; i++)
+    if (bits[i >> 3]! & (128 >> (i & 7))) expected.add(i);
+  const dots = await logoDots(tab);
+  assert.ok(expected.size > 0);
+  assert.equal(dots.length, expected.size, `all ${size}-dot logo cells lit`);
+  for (const [dx, dy] of dots) {
+    assert.ok(dx >= x && dx < x + size);
+    assert.ok(
+      expected.delete((dy - y) * size + dx - x),
+      `logo dot at ${dx},${dy}`,
+    );
+    assert.equal(state.rows[Math.floor(dy / 8)]![Math.floor(dx / 5)], " ");
+  }
+}
+
+async function resizeDisplay(
+  tab: Tab,
+  width: number,
+  height: number,
+  rows: number,
+) {
+  await tab.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width <= 600,
+  });
+  return until(async () => {
+    const state = await inspect(tab);
+    return state?.rows.length === rows && state;
+  }, `display at ${width} × ${height}`);
+}
+
+test("project logos in every language fit the full and compact cards and the wide and stacked heroes, complete with reduced motion", async () => {
+  for (const [locale, phone] of [
+    ["", 320],
+    ["es/", 360],
+    ["ca/", 390],
+  ] as const) {
+    const list = `/${locale}projects/`;
+    await on(
+      list,
+      { width: 1280, height: 800, reducedMotion: true },
+      async (tab) => {
+        const first = await idle(tab);
+        assert.equal(first.pace, null);
+        await checkLogo(tab, 32, 293, 56);
+        assert.match(first.rows[9]!, /A CLI and agent skills for +$/);
+        for (const [height, rows] of [
+          [600, 19],
+          [540, 17],
+        ] as const) {
+          const state = await resizeDisplay(tab, 1280, height, rows);
+          if (height === 600) {
+            await checkLogo(tab, 32, 293, 48);
+            assert.match(state.rows[10]!, /TYPESCRIPT · NODE\.JS/);
+          } else assert.deepEqual(await logoDots(tab), []);
+          assert.match(state.rows[7]!, /A CLI and agent/);
+          assert.doesNotMatch(text(state), /Repo Standards gives/);
+          assert.match(text(state), /PYTHON 3/);
+          assert.match(text(state), /V10\.0\.0 · 2026-10-22/);
+          assert.match(text(state), /2026-11-02/);
+          assert.equal(
+            state.regions.filter((r) => r.text.endsWith(" ►")).length,
+            3,
+          );
+        }
+        await resizeDisplay(tab, 1280, 800, 26);
+        await tab.run('document.querySelector("main .entries a").click()');
+        const { state: hero } = await tunedTo(tab, list + "repo-standards/");
+        assert.equal(hero.pace, null);
+        assert.ok(!hero.seen.includes("wipe"));
+        await checkLogo(tab, 64, 25, 76);
+        assert.match(
+          hero.rows[12]!,
+          /^ {21}A CLI and agent skills for maintainers who +$/,
+        );
+        const narrow = await resizeDisplay(tab, phone, 800, 38);
+        await checkLogo(tab, 40, 25, 72);
+        assert.match(narrow.rows[15]!, /^ {5}REPO/);
+        for (const kind of ["site", "source"]) {
+          await tab.run(
+            `document.querySelector('main [data-link="${kind}"]').focus()`,
+          );
+          const focused = (await idle(tab)).regions.find((r) => r.focused);
+          assert.ok(focused?.text.endsWith(" ►"), `${kind} at ${phone}`);
+        }
+      },
+    );
+  }
+});
+
+test("at 720 × 320 the list stands alone and the hero scrolls inside the body", async () => {
+  await on(
+    "/projects/",
+    { width: 720, height: 320, reducedMotion: true },
+    async (tab) => {
+      await idle(tab);
+      assert.deepEqual(await logoDots(tab), []);
+      await tab.run('document.querySelector("main .entries a").click()');
+      const { state } = await tunedTo(tab, "/projects/repo-standards/");
+      assert.match(state.rows[9]!, /^ {21}REPO STANDARDS/);
+      const top = await logoDots(tab);
+      assert.ok(top.length && top.every(([, y]) => y < 12 * 8));
+      for (let i = 0; i < 5; i++) await press(tab, "ArrowDown");
+      await checkLogo(tab, 64, 25, 36);
+      await press(tab, "ArrowDown");
+      const clipped = await logoDots(tab);
+      assert.ok(clipped.length && clipped.every(([, y]) => y >= 5 * 8));
+      await tab.run(
+        'document.querySelector("main [data-link=source]").focus()',
+      );
+      assert.ok(
+        (await idle(tab)).regions.some(
+          (r) => r.focused && r.text === "SOURCE ►",
+        ),
+      );
+    },
+  );
+});
+
+test("the card selection reveals whole logo cells and the wipe reveals the hero row by row", async () => {
+  await on("/projects/", { width: 1280, height: 800 }, async (tab) => {
+    await skipIntro(tab);
+    const full = await logoDots(tab);
+    // Hold each step for inspection, even under software WebGL.
+    await tab.run(`performance.now = () => 1000;
+      document.querySelectorAll("main .entries > li > a")[1].focus();
+      document.querySelector("main .entries a").focus();`);
+    assert.deepEqual(await logoDots(tab), []);
+    await tab.run("performance.now = () => 1120");
+    const part = await until(async () => {
+      const dots = await logoDots(tab);
+      return dots.length > 0 && dots;
+    }, "a partial selection");
+    assert.ok(part.length < full.length);
+    const cell = ([x, y]: number[]) =>
+      `${Math.floor(x / 5)},${Math.floor(y / 8)}`;
+    const shown = new Set(part.map(cell));
+    assert.deepEqual(
+      part,
+      full.filter((dot) => shown.has(cell(dot))),
+    );
+    await tab.run(
+      'performance.now = () => 1300; document.querySelector("main .entries a").click()',
+    );
+    await tunedTo(tab, "/projects/repo-standards/");
+    assert.deepEqual(await logoDots(tab), []);
+    await tab.run("performance.now = () => 1530");
+    const head = (await drawn(tab, /A CLI and agent/)).rows.findIndex((row) =>
+      row.startsWith("█"),
+    );
+    const above = await logoDots(tab);
+    await tab.run("performance.now = () => 1900");
+    await drawn(tab, /SOURCE ►/);
+    const whole = await logoDots(tab);
+    assert.ok(above.length && above.length < whole.length);
+    assert.deepEqual(
+      above,
+      whole.filter(([, y]) => y < head * 8),
+    );
+  });
+});
+
 test("projects: the list beside a preview card with the facts, the lead and OPEN, VISIT SITE and SOURCE; the pointer selects only by moving", async () => {
   await on("/projects/", { width: 1280 }, async (tab) => {
     const first = await skipIntro(tab);
@@ -168,6 +348,7 @@ test("projects: the list beside a preview card with the facts, the lead and OPEN
     await drawn(tab, /► 02 REPO CANON/);
     // the card arrives in blocks
     const canon = await drawn(tab, /Shared documentation/);
+    assert.deepEqual(await logoDots(tab), []);
     assert.doesNotMatch(text(canon), / ON AIR /);
     // without moving, the pointer selects nothing: focus does
     await tab.evaluate(() =>
@@ -204,6 +385,11 @@ test("projects: opening a project and going back rewrite the display row by row,
         ),
       "the project's links",
     );
+    assert.deepEqual(await logoDots(tab), []);
+    assert.match(
+      (await idle(tab)).rows[12]!,
+      /^ {5}Shared documentation, contribution, and coding-agent/,
+    );
     await press(tab, "Escape");
     await tunedTo(tab, "/projects/");
     await drawn(tab, /► 02 REPO CANON/);
@@ -224,6 +410,7 @@ for (const width of [320, 360, 390])
       ])
         assert.match(text(state), new RegExp(name));
       assert.match(text(state), /ON AIR/);
+      assert.deepEqual(await logoDots(tab), []);
       assert.ok(!state.regions.some((region) => region.text === "OPEN ►"));
     });
   });

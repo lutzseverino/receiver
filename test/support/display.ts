@@ -48,14 +48,21 @@ export async function openTab(
   return tab;
 }
 
-export async function inspect(tab: Tab, { allowGlyphFallbacks = false } = {}) {
+export async function inspect(
+  tab: Tab,
+  {
+    allowGlyphFallbacks = false,
+    brightness,
+  }: { allowGlyphFallbacks?: boolean; brightness?: number } = {},
+) {
   const state = await tab.evaluate(
-    () =>
+    (level: number | undefined) =>
       (
         document.querySelector(".display") as unknown as {
-          inspect?: () => Inspection;
+          inspect?: (brightness?: number) => Inspection;
         } | null
-      )?.inspect?.() ?? null,
+      )?.inspect?.(level ?? undefined) ?? null,
+    brightness,
   );
   if (state && !allowGlyphFallbacks)
     assert.deepEqual(

@@ -35,7 +35,19 @@ const lead = await Promise.all(project.lead.map(renderMarkdown));
     tagline: project.tagline,
   })}
 >
-  <h1>{project.name}</h1>
+  <h1>
+    {project.logo && (
+      <img
+        src={project.logo.src}
+        alt=""
+        data-logo={project.logo.wide}
+        data-narrow={project.logo.narrow}
+        width="64"
+        height="64"
+      />
+    )}
+    {project.name}
+  </h1>
   {project.featured && (
     <p class="on-air">{format(locale, "projects.on-air")}</p>
   )}

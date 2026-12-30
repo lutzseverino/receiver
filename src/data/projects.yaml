@@ -2,9 +2,12 @@
 # Each entry names a public GitHub repository as `owner/repo`; `featured: true`
 # gives it the ON AIR mark. Every build reads each one's README and GitHub
 # metadata; a missing or private repository fails the build, and an archived
-# one is left out with a warning.
+# one is left out with a warning. Optional `logo` names a file committed in
+# src/assets/logos/. A missing or unreadable image fails the build, naming
+# the repository and file. Omit the key to show no logo.
 - repo: lutzseverino/repo-standards
   featured: true
+  logo: repo-standards.png
 - repo: lutzseverino/repo-canon
 - repo: lutzseverino/scriptorium
 - repo: lutzseverino/postern

@@ -2,6 +2,7 @@
 // its README on the default branch, and its latest release. Any failure
 // names the repository and fails the build, so the previous deploy stays
 // live.
+import { buildLogo } from "../lib/logo.ts";
 import type { AllowlistEntry, Project } from "./projects.ts";
 import { readReadme } from "./readme.ts";
 
@@ -58,6 +59,7 @@ async function fetchProject(
   const get = (path: string, accept = "application/vnd.github+json") =>
     request(repo, `${API}/repos/${repo}${path}`, accept, source);
 
+  const logo = entry.logo && (await buildLogo(repo, entry.logo));
   const repository = await get("");
   if (repository.status === 404)
     fail(
@@ -107,6 +109,7 @@ async function fetchProject(
     release,
     updated: metadata.pushed_at.slice(0, 10),
     featured: entry.featured,
+    ...(logo && { logo }),
   };
 }
 

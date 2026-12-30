@@ -18,6 +18,8 @@ export type Grid = {
   body: { top: number; bottom: number; left: number; width: number };
   /** The first of the layout's `lines` the body shows. */
   scroll: number;
+  /** How many lines the intro has revealed, or Infinity when complete. */
+  reveal: number;
   /** What the pointer last moved onto, if it is something drawn. */
   hover: HTMLElement | null;
   /** How long ago, in milliseconds, the visitor last gave any input. */

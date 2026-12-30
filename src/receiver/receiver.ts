@@ -45,6 +45,8 @@ export type Inspection = {
   frequency: number;
   /** The text of every row of the last frame. */
   rows: string[];
+  /** Lit dots at the requested brightness, in display coordinates. */
+  dots: [number, number][];
   /** Characters drawn with the fallback glyph since the receiver started. */
   glyphFallbacks: string[];
   /** The focused element's marker, if the display shows it. */
@@ -521,6 +523,7 @@ export async function startReceiver({
       cols,
       rows,
       body: body(),
+      reveal,
       scroll,
       hover,
       quiet: now - lastInput,
@@ -1535,7 +1538,23 @@ export async function startReceiver({
     }
   }
 
-  const inspect = (): Inspection => ({
+  function dotsAt(brightness?: number): Inspection["dots"] {
+    const dots: Inspection["dots"] = [];
+    if (brightness === undefined) return dots;
+    cells.brightness.forEach((value, k) => {
+      if (value !== Math.fround(brightness)) return;
+      for (let i = 0; i < 40; i++)
+        if (cells.target[k * 40 + i])
+          dots.push([
+            (k % cells.cols) * 5 + Math.floor(i / 8),
+            Math.floor(k / cells.cols) * 8 + (i % 8),
+          ]);
+    });
+    return dots;
+  }
+
+  const inspect = (brightness?: number): Inspection => ({
+    dots: dotsAt(brightness),
     state: introRunning() ? "intro" : tuning ? "tuning" : "idle",
     frequency,
     rows: rowsText,

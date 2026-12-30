@@ -206,6 +206,43 @@ test("projects lists the projects in the allowlist's order, each linking its pag
   }
 });
 
+test("only Repo Standards carries a decorative logo and its dots on both pages in every language", () => {
+  for (const locale of LOCALES) {
+    const prefix = PREFIXES[locale] + "projects";
+    const list = parseHtml(site.read(prefix + "/index.html"));
+    const items = findAll(list, byTag("li")).filter(
+      (li) => findAll(li, byTag("p")).length,
+    );
+    for (const [i, [id]] of PROJECTS.entries()) {
+      const page = parseHtml(site.read(prefix + "/" + id + "/index.html"));
+      const card = findAll(items[i]!, byTag("img"));
+      const hero = findAll(findAll(page, byTag("main"))[0]!, byTag("img"));
+      const expected = id === "repo-standards" ? 1 : 0;
+      assert.equal(card.length, expected);
+      assert.equal(hero.length, expected);
+      if (!expected) continue;
+      for (const img of [...card, ...hero]) {
+        assert.equal(attr(img, "alt"), "");
+        assert.match(attr(img, "src")!, /^data:image\/png;base64,iVBOR/);
+      }
+      assert.equal(
+        Buffer.from(attr(card[0]!, "data-logo")!, "base64").length,
+        128,
+      );
+      assert.equal(
+        Buffer.from(attr(hero[0]!, "data-logo")!, "base64").length,
+        512,
+      );
+      assert.equal(
+        Buffer.from(attr(hero[0]!, "data-narrow")!, "base64").length,
+        200,
+      );
+    }
+    for (const suffix of [".md", "/repo-standards.md"])
+      assert.doesNotMatch(site.read(prefix + suffix), /!\[|data:image/);
+  }
+});
+
 test("a project's page carries its README's text in English and its labels in the page's language", () => {
   for (const locale of LOCALES) {
     const page = (id: string) =>

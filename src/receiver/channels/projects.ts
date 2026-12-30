@@ -41,11 +41,30 @@ const SELECT_MS = 240;
 
 type Fact = { key: string; label: string; value: string; dated: boolean };
 
+/** The build packs the square in rows of bits, high bit first. */
+function readLogo(encoded?: string) {
+  if (!encoded) return null;
+  const bits = atob(encoded);
+  const size = Math.sqrt(bits.length * 8);
+  return { bits, size, rows: size / 8, cols: Math.ceil(size / 5) };
+}
+
+type Logo = NonNullable<ReturnType<typeof readLogo>>;
+
+function paintLogo(grid: Grid, logo: Logo, x: number, y: number) {
+  const { bits, size } = logo;
+  for (let i = 0; i < size * size; i++)
+    if (bits.charCodeAt(i >> 3) & (128 >> (i & 7)))
+      grid.plot(x + (i % size), y + Math.floor(i / size), 0.95);
+}
+
 /** A project as its page's HTML carries it. */
 type Project = {
   element: Element;
   open: HTMLAnchorElement | null;
   name: string;
+  logo: Logo | null;
+  narrowLogo: Logo | null;
   onAir: string | null;
   tagline: string;
   facts: Fact[];
@@ -57,10 +76,14 @@ type Project = {
 
 function readProject(element: Element): Project {
   const open = element.querySelector<HTMLAnchorElement>(":scope > a[href]");
+  const title = open ?? element.querySelector(":scope > h1");
+  const image = title?.querySelector<HTMLImageElement>("img[data-logo]");
   return {
     element,
+    logo: readLogo(image?.dataset.logo),
+    narrowLogo: readLogo(image?.dataset.narrow),
     open,
-    name: textOf(open ?? element.querySelector(":scope > h1")),
+    name: textOf(title),
     onAir: displayLabel(element.querySelector(".on-air")?.textContent) || null,
     tagline: textOf(element.querySelector(".tagline")),
     stack: [...element.querySelectorAll(".stack > li")].map((item) =>
@@ -159,9 +182,52 @@ function split(cols: number) {
   };
 }
 
+/** Fit the preview's name, tagline and logo between the frame and meta.
+ * `available` includes the two blank rows around the facts. */
+function preview(
+  project: Project,
+  width: number,
+  available: number,
+  logo = project.logo,
+) {
+  const textWidth = logo ? width - logo.cols - 2 : width;
+  const nameLines = wrapText(project.name.toUpperCase(), textWidth);
+  // One pad above and below, plus one between each pair of text blocks.
+  const height = (tags: number, pad: number) =>
+    2 * pad + Math.max(logo?.rows ?? 0, nameLines.length + tags + 2 * pad);
+  const minimum = height(1, 0);
+  if (logo && minimum > available)
+    return preview(project, width, available, null);
+
+  // Close the gap below the frame first, then the one above the links.
+  const gaps = project.logo ? Math.max(0, Math.min(2, available - minimum)) : 2;
+  const room = available - gaps;
+  const tagLines = wrapText(project.tagline, textWidth);
+  // Drop the inner blank rows before cutting the tagline below two lines.
+  const pad = height(Math.min(2, tagLines.length), 1) <= room ? 1 : 0;
+  const limit = Math.max(1, Math.min(4, room - 4 * pad - nameLines.length));
+  if (tagLines.length > limit) {
+    tagLines.length = limit;
+    tagLines[limit - 1] = ellipsis(tagLines[limit - 1]!, textWidth);
+  }
+  return {
+    logo,
+    nameLines,
+    tagLines,
+    pad,
+    gaps,
+    rows: height(tagLines.length, pad),
+  };
+}
+
 /** A project's hero: its name, large when it fits, its tagline and its
  * meta; rows count from its top. */
 function hero(project: Project, width: number) {
+  const beside =
+    project.logo && width - project.logo.cols - 3 >= 24 ? project.logo : null;
+  const logo = beside ?? project.narrowLogo;
+  const indent = beside ? beside.cols + 3 : 0;
+  width -= indent;
   const name = project.name.toUpperCase();
   const scale = bigWidth(name, 2) <= width * 5 ? 2 : 1;
   const nameLines = scale === 2 ? [name] : wrapText(name, width);
@@ -169,14 +235,21 @@ function hero(project: Project, width: number) {
   const tagLines = wrapText(project.tagline, width);
   const metaAt = tagAt + tagLines.length + 1;
   const metaLines = wrapItems(metaItems(project), width);
+  const words = metaAt + metaLines.length;
+  const above = logo && !beside ? logo.rows + 1 : 0;
+  const rows = above + Math.max(words, beside?.rows ?? 0);
   return {
+    logo,
+    indent,
+    textAt: beside ? Math.floor((rows - words) / 2) : above,
+    logoY: beside ? (rows * 8 - beside.size) / 2 : 0,
     scale,
     nameLines,
     tagAt,
     tagLines,
     metaAt,
     metaLines,
-    rows: metaAt + metaLines.length,
+    rows,
   };
 }
 
@@ -306,50 +379,32 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     const c1 = L.x0 + L.W - 1;
     const w = c1 - c0 + 1;
     const hot = grid.hover !== null && grid.hover === project.open;
-    // the links keep the body's last rows, a blank row above them; the card
-    // and what follows it take the rows above, cut where the body is short
+    // The links keep the last rows of the body.
     const links = linkRows(linkItems(project, openLabel), w - 1);
     const linksAt = bottom - links.length + 1;
-    const card = clip(grid, top, linksAt - 2);
+    const iw = w - 6;
+    const metaLines = wrapItems(metaItems(project), iw);
+    const factLines = wrapItems(factItems(project), w - 1);
+    // Reserve the frame, meta, facts and actions. The logo shares the
+    // name and tagline rows, never the full-width meta below them.
+    const available =
+      view - 2 - metaLines.length - factLines.length - links.length;
+    const { logo, nameLines, tagLines, pad, gaps, rows } = preview(
+      project,
+      iw,
+      available,
+    );
+    const r0 = top;
+    const r1 = r0 + 1 + rows + metaLines.length;
+    const last = linksAt - (gaps ? 2 : 1);
+    const card = clip(grid, top, last);
     const B = clip(
       grid,
       top,
-      linksAt - 2,
+      last,
       grid.still ? 1 : step((now - selectedAt) / SELECT_MS, 6),
       sel * 11 + 1,
     );
-    const iw = w - 6;
-    const nameLines = wrapText(project.name.toUpperCase(), iw);
-    const metaLines = wrapItems(metaItems(project), iw);
-    const factLines = wrapItems(factItems(project), w - 1);
-    const allTags = wrapText(project.tagline, iw);
-    // the rows everything but the tagline takes, with `pad` blank rows
-    // around each part of the card
-    const fixed = (pad: number) =>
-      2 +
-      4 * pad +
-      nameLines.length +
-      metaLines.length +
-      1 +
-      factLines.length +
-      1 +
-      links.length;
-    // where round 13's card would leave the tagline fewer than 2 lines, the
-    // card drops its inner blank rows, so its facts and links keep theirs
-    const compact = view - fixed(1) < Math.min(2, allTags.length);
-    const pad = compact ? 0 : 1;
-    // the tagline gets at most 4 lines, fewer if the rest would not fit
-    const tagMost = Math.max(1, Math.min(4, view - fixed(pad)));
-    const tagLines =
-      allTags.length > tagMost
-        ? [
-            ...allTags.slice(0, tagMost - 1),
-            ellipsis(allTags[tagMost - 1]!, iw),
-          ]
-        : allTags;
-    const r0 = top;
-    const r1 =
-      r0 + 1 + 4 * pad + nameLines.length + tagLines.length + metaLines.length;
     frame(
       card,
       c0,
@@ -368,19 +423,20 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
         : [],
     );
     let y = r0 + 1 + pad;
+    if (logo) paintLogo(B, logo, (c1 - 2) * 5 - logo.size, y * 8);
     for (const line of nameLines) B.put(c0 + 3, y++, line, 1);
     y += pad;
     for (const line of tagLines) B.put(c0 + 3, y++, line, 0.8);
-    y += pad;
+    y = r1 - pad - metaLines.length;
     for (const line of metaLines) B.put(c0 + 3, y++, line, 0.42);
     if (project.open)
       for (let r = r0; r <= r1; r++) card.region(c0, c1, r, project.open);
-    let r = r1 + 2;
+    let r = r1 + (gaps === 2 ? 2 : 1);
     for (const line of factLines) B.put(c0 + 1, r++, line, 0.45);
     // the lead fills what room there is above the links, two lines or more;
     // a compact card leaves none
     const room = linksAt - 1 - (r + 1);
-    if (project.lead && !compact && room >= 2) {
+    if (project.lead && pad && room >= 2) {
       const lead = wrapText(project.lead, w - 1);
       lead
         .slice(0, room)
@@ -408,7 +464,10 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
   function drawHero(grid: Grid, project: Project) {
     const { top, bottom, left, width } = grid.body;
     const H = hero(project, width - 6);
-    const A = clip(grid, top, bottom);
+    const last = H.logo
+      ? Math.min(bottom, top + grid.reveal - grid.scroll - 1)
+      : bottom;
+    const A = clip(grid, top, last);
     const r0 = top + 2 - grid.scroll;
     frame(
       A,
@@ -427,8 +486,9 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
           ]
         : [],
     );
-    const x = left + 3;
-    const y = r0 + 2;
+    if (H.logo) paintLogo(A, H.logo, (left + 3) * 5, (r0 + 2) * 8 + H.logoY);
+    const x = left + 3 + H.indent;
+    const y = r0 + 2 + H.textAt;
     if (H.scale === 2) A.big(H.nameLines[0]!, 2, x * 5, y * 8, 1);
     else H.nameLines.forEach((line, i) => A.put(x, y + i, line, 1));
     H.tagLines.forEach((line, i) => A.put(x, y + H.tagAt + i, line, 0.8));

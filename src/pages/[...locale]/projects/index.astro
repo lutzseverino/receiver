@@ -42,6 +42,15 @@ const projects = await loadProjects();
               `${channel("projects").path}${project.id}/`,
             )}
           >
+            {project.logo && (
+              <img
+                src={project.logo.src}
+                alt=""
+                data-logo={project.logo.card}
+                width="32"
+                height="32"
+              />
+            )}
             {project.name}
           </a>
           {project.featured && (
