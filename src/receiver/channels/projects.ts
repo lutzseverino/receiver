@@ -168,8 +168,8 @@ function linkRows<T extends { text: string }>(items: T[], width: number) {
   return [];
 }
 
-/** The split's geometry for `cols` cells: its width, its left edge, the
- * list's width, and each project's rows. */
+/** The split's geometry for `cols` cells: its width, its left edge and
+ * the list's width. */
 function split(cols: number) {
   const W = Math.min(cols - 4, 112);
   const narrow = W < 60;
@@ -178,7 +178,6 @@ function split(cols: number) {
     x0: Math.floor((cols - W) / 2),
     narrow,
     lw: narrow ? W : Math.min(30, Math.floor(W * 0.36)),
-    per: narrow ? 3 : 2,
   };
 }
 
@@ -316,15 +315,25 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       sel = 0;
       selected = idOf(projects[0]!.open?.pathname ?? "");
     }
+    // a phone too short for a blank row after each project closes them up,
+    // except while focus may be on links that take that row
+    const per =
+      L.narrow && (projects.length * 3 - 1 <= view || indexOf(focused) >= 0)
+        ? 3
+        : 2;
     // the selection stays in view
-    const a0 = sel * L.per;
-    const a1 = a0 + L.per - 1;
+    listScroll = Math.max(
+      0,
+      Math.min(listScroll, projects.length * per - view),
+    );
+    const a0 = sel * per;
+    const a1 = a0 + per - 1;
     if (a0 - 1 < listScroll) listScroll = Math.max(0, a0 - 1);
     else if (a1 + 1 >= listScroll + view) listScroll = a1 + 2 - view;
 
     const A = clip(grid, top, bottom);
     projects.forEach((project, i) => {
-      const r = top + i * L.per - listScroll;
+      const r = top + i * per - listScroll;
       const on = i === sel;
       const label = `${String(i + 1).padStart(2, "0")} ${project.name.toUpperCase()}`;
       const hot = grid.hover === project.open;

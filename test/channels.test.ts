@@ -421,10 +421,14 @@ test("at 320 px every locale names its channel whole and keeps its lists and her
     ["es/", "PROYECTOS", "RESPONDER", "EN ANTENA"],
     ["ca/", "PROJECTES", "RESPONDRE", "EN ANTENA"],
   ] as const) {
-    const show = async (path: string, check: (state: Inspection) => void) =>
+    const show = async (
+      path: string,
+      check: (state: Inspection) => void,
+      height?: number,
+    ) =>
       on(
         `/${locale}${path}`,
-        { width: 320, reducedMotion: true },
+        { width: 320, height, reducedMotion: true },
         async (tab) => {
           const state = await idle(tab);
           for (const row of state.rows.slice(4, -2))
@@ -436,6 +440,12 @@ test("at 320 px every locale names its channel whole and keeps its lists and her
       assert.match(rows[0]!, new RegExp(` ${projects} `));
       assert.equal(rows[6]!.trim(), onAir);
     });
+    // with a phone browser's bars showing, the last tagline still fits
+    await show(
+      "projects/",
+      (state) => assert.match(text(state), /05 HEMICICLO +\n +Hemiciclo i/),
+      460,
+    );
     await show("projects/repo-canon/", (state) =>
       assert.match(text(state), /^ {4}documentation, +$/m),
     );
