@@ -16,7 +16,13 @@ import { displayLabel, displayText, glyph, glyph8, signal } from "./font.ts";
 import { backLink, readPage } from "./channels/common.ts";
 import { channelLayouts } from "./channels.ts";
 import { bigText, bigWidth } from "./draw.ts";
-import { textLines, type Grid, type Line, type PutOptions } from "./layout.ts";
+import {
+  textLines,
+  type Grid,
+  type Line,
+  type PutOptions,
+  type Scroller,
+} from "./layout.ts";
 import {
   scratches,
   Texture,
@@ -212,7 +218,8 @@ export async function startReceiver({
   let cells!: Cells;
   let page = readPage(document, location.pathname);
   let lines: Line[] = [];
-  let scroll = 0;
+  /** The scroll of `lines`. */
+  const textScroll: Scroller = { at: 0, most: 0 };
   let reveal = Infinity;
   let frequency = frequencyOf(page.channel);
   let seekLabel: string | null = null;
@@ -386,13 +393,24 @@ export async function startReceiver({
     return bottom - top + 1;
   };
 
+  /** The scroll of the layout's own body, or of the lines. */
+  function scroller(): Scroller {
+    const own = layoutOf()?.scroller?.();
+    if (own) return own;
+    textScroll.most = Math.max(0, lines.length - bodyRows());
+    return textScroll;
+  }
+
   function relayout() {
     const layout = layoutOf();
     const width = body().width;
     lines = layout
       ? (layout.lines?.(page, width) ?? [])
       : textLines(page.main, width);
-    scroll = Math.max(0, Math.min(scroll, lines.length - bodyRows()));
+    textScroll.at = Math.max(
+      0,
+      Math.min(textScroll.at, lines.length - bodyRows()),
+    );
   }
 
   // ---- composing a frame ----
@@ -524,7 +542,7 @@ export async function startReceiver({
       rows,
       body: body(),
       reveal,
-      scroll,
+      scroll: textScroll.at,
       hover,
       quiet: now - lastInput,
       still: still(),
@@ -616,7 +634,7 @@ export async function startReceiver({
           if (reveal < lines.length) seen.add("typing");
           const focused = document.activeElement;
           for (let i = 0; i <= bottom - top; i++) {
-            const li = scroll + i;
+            const li = textScroll.at + i;
             if (li >= lines.length || li >= reveal) break;
             let c = left;
             const r = top + i;
@@ -638,7 +656,7 @@ export async function startReceiver({
               paintImage(
                 line.image,
                 left * 5,
-                (top + li - scroll) * 8,
+                (top + li - textScroll.at) * 8,
                 top,
                 bottom,
               );
@@ -700,9 +718,9 @@ export async function startReceiver({
           b.plainButton,
         );
       // how far down the page is read
-      const shownRows = bodyRows();
-      if (!noise && lines.length > shownRows) {
-        const text = `${String(Math.round((scroll / (lines.length - shownRows)) * 100)).padStart(3)}%`;
+      const { at, most } = scroller();
+      if (!noise && most > 0) {
+        const text = `${String(Math.round((at / most) * 100)).padStart(3)}%`;
         put(b.single ? 1 : cols - 1 - text.length, r2, text, 0.45);
       }
     };
@@ -1115,7 +1133,7 @@ export async function startReceiver({
     frequency = to;
     sound.quiet();
     if (page.signal) sound.chime(presetOf(page.channel));
-    scroll = 0;
+    textScroll.at = 0;
     hover = null;
     relayout();
     tuning = false;
@@ -1193,14 +1211,11 @@ export async function startReceiver({
   }
 
   function scrollBy(rows: number) {
-    const layout = layoutOf();
-    if (layout && !layout.lines) return;
-    const most = Math.max(0, lines.length - bodyRows());
-    const next = Math.max(0, Math.min(most, scroll + rows));
-    if (next !== scroll) {
-      scroll = next;
-      compose();
-    }
+    const body = scroller();
+    const next = Math.max(0, Math.min(body.most, body.at + rows));
+    if (next === body.at) return;
+    body.at = next;
+    compose();
   }
 
   /** Scrolls the focused element's line into view. */
@@ -1213,8 +1228,9 @@ export async function startReceiver({
     );
     if (li < 0) return;
     const rowsShown = bodyRows();
-    if (li < scroll) scroll = li;
-    else if (li >= scroll + rowsShown) scroll = li - rowsShown + 1;
+    if (li < textScroll.at) textScroll.at = li;
+    else if (li >= textScroll.at + rowsShown)
+      textScroll.at = li - rowsShown + 1;
   }
 
   const regionAt = (x: number, y: number) => {
@@ -1353,7 +1369,7 @@ export async function startReceiver({
       ) {
         if (url.hash) return;
         event.preventDefault();
-        scroll = 0;
+        scroller().at = 0;
         compose();
         return;
       }
@@ -1562,7 +1578,7 @@ export async function startReceiver({
     marker,
     seen: [...seen],
     sound: sound.on,
-    scroll,
+    scroll: scroller().at,
     pace,
     regions: regions.map((region) => {
       const [x, y] = cellXY((region.c0 + region.c1 + 1) / 2, region.r + 0.5);

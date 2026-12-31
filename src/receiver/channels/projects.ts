@@ -26,6 +26,7 @@ import {
   type Grid,
   type LayoutContext,
   type Line,
+  type Scroller,
 } from "../layout.ts";
 import { backLine, textOf, type Page } from "./common.ts";
 import { rowReveal } from "./row-reveal.ts";
@@ -263,7 +264,10 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
   /** The selected project, by its repository's name, and when. */
   let selected: string | null = null;
   let selectedAt = -Infinity;
-  let listScroll = 0;
+  const listScroll: Scroller = { at: 0, most: 0 };
+  /** Whether the next draw brings the selection into view. */
+  let follow = true;
+  let lastFit = "";
   let lastHover: HTMLElement | null = null;
   let lastFocus: Element | null = null;
   let wipeAt: number | null = null;
@@ -306,7 +310,10 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     if (focused !== lastFocus) {
       lastFocus = focused;
       const i = indexOf(focused);
-      if (i >= 0) select(idOf(projects[i]!.open?.pathname ?? ""), now);
+      if (i >= 0) {
+        select(idOf(projects[i]!.open?.pathname ?? ""), now);
+        follow = true;
+      }
     }
     let sel = projects.findIndex(
       (p) => idOf(p.open?.pathname ?? "") === selected,
@@ -321,19 +328,24 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       L.narrow && (projects.length * 3 <= view || indexOf(focused) >= 0)
         ? 3
         : 2;
-    // the selection stays in view, and the list never scrolls past its end
-    const a0 = sel * per;
-    const a1 = a0 + per - 1;
-    if (a0 - 1 < listScroll) listScroll = Math.max(0, a0 - 1);
-    else if (a1 + 1 >= listScroll + view) listScroll = a1 + 2 - view;
-    listScroll = Math.max(
-      0,
-      Math.min(listScroll, projects.length * per - view),
-    );
+    // The selection comes into view when focus moves, the page is entered or
+    // the rows change; between those, the visitor scrolls the list freely,
+    // never past its end.
+    const fits = `${per} ${view}`;
+    if (follow || fits !== lastFit) {
+      const a0 = sel * per;
+      const a1 = a0 + per - 1;
+      if (a0 - 1 < listScroll.at) listScroll.at = a0 - 1;
+      else if (a1 + 1 >= listScroll.at + view) listScroll.at = a1 + 2 - view;
+    }
+    follow = false;
+    lastFit = fits;
+    listScroll.most = Math.max(0, projects.length * per - view);
+    listScroll.at = Math.max(0, Math.min(listScroll.at, listScroll.most));
 
     const A = clip(grid, top, bottom);
     projects.forEach((project, i) => {
-      const r = top + i * per - listScroll;
+      const r = top + i * per - listScroll.at;
       const on = i === sel;
       const label = `${String(i + 1).padStart(2, "0")} ${project.name.toUpperCase()}`;
       const hot = grid.hover === project.open;
@@ -552,6 +564,7 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       }
       return lines;
     },
+    scroller: () => (model.detail ? null : listScroll),
     mask: (grid, now) => reveal(grid, now)?.mask ?? null,
     // a project's page names the project, decoding while the wipe runs
     name(grid, _page, now) {
@@ -584,6 +597,7 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     enter(page, from, now) {
       lastHover = null;
       lastFocus = document.activeElement;
+      follow = true;
       // a project opened or left: the list keeps it selected
       if (!isList(page)) selected = idOf(page.path);
       else if (from?.channel?.id === "projects" && !isList(from))
