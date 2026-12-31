@@ -240,8 +240,8 @@ test("project logos in every language fit the full and compact cards and the wid
           /^ {21}A CLI and agent skills for maintainers who +$/,
         );
         const narrow = await resizeDisplay(tab, phone, 800, 38);
-        await checkLogo(tab, 40, 25, 72);
-        assert.match(narrow.rows[15]!, /^ {5}REPO/);
+        await checkLogo(tab, 40, 20, 72);
+        assert.match(narrow.rows[15]!, /^ {4}REPO/);
         for (const kind of ["site", "source"]) {
           await tab.run(
             `document.querySelector('main [data-link="${kind}"]').focus()`,
@@ -414,6 +414,43 @@ for (const width of [320, 360, 390])
       assert.ok(!state.regions.some((region) => region.text === "OPEN ►"));
     });
   });
+
+test("at 320 px every locale names its channel whole and keeps its lists and heroes inside the body (lutzseverino/receiver#53)", async () => {
+  for (const [locale, projects, reply, onAir] of [
+    ["", "PROJECTS", "REPLY", "ON AIR · A..."],
+    ["es/", "PROYECTOS", "RESPONDER", "EN ANTENA"],
+    ["ca/", "PROJECTES", "RESPONDRE", "EN ANTENA"],
+  ] as const) {
+    const show = async (path: string, check: (state: Inspection) => void) =>
+      on(
+        `/${locale}${path}`,
+        { width: 320, reducedMotion: true },
+        async (tab) => {
+          const state = await idle(tab);
+          for (const row of state.rows.slice(4, -2))
+            assert.match(row, /^ {2}.* {2}$/, `${locale}${path}: ${row}`);
+          check(state);
+        },
+      );
+    await show("projects/", ({ rows }) => {
+      assert.match(rows[0]!, new RegExp(` ${projects} `));
+      assert.equal(rows[6]!.trim(), onAir);
+    });
+    await show("projects/repo-canon/", (state) =>
+      assert.match(text(state), /^ {4}documentation, +$/m),
+    );
+    await show("contact/", ({ rows }) =>
+      assert.match(rows[0]!, new RegExp(` ${reply} `)),
+    );
+    await show("blog/", ({ rows }) => {
+      const title = rows.findIndex((row) => row.includes("LONG WAVE"));
+      if (locale) {
+        assert.equal(rows[title]!.trim(), "LONG WAVE");
+        assert.match(rows[title + 1]!, /^ +EN {2}28 OCT {2}$/);
+      } else assert.match(rows[title]!, /LONG WAVE +28 OCT {2}$/);
+    });
+  }
+});
 
 test("focused project links fit phone rows in every locale (lutzseverino/receiver#10)", async () => {
   for (const width of [320, 360, 390])
