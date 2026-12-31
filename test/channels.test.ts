@@ -12,11 +12,13 @@ import { audit } from "./support/audit.ts";
 import { Browser, type Tab } from "./support/browser.ts";
 import {
   activate,
+  drag,
   idle,
   inspect,
   openTab,
   press,
   skipIntro,
+  tap,
   tunedTo,
   until,
   type Options,
@@ -473,6 +475,54 @@ test("a list that fits a short phone shows whole after going back from its last 
     assert.match(text(state), /01 REPO STANDARDS/);
     assert.match(text(state), /► 05 HEMICICLO +\n +Hemiciclo i/);
   });
+});
+
+test("on a sideways phone every project is reached by touch in every locale (lutzseverino/receiver#54)", async () => {
+  for (const locale of ["", "es/", "ca/"]) {
+    const list = `/${locale}projects/`;
+    const size = { width: 844, height: 390, reducedMotion: true };
+    await on(list, size, async (tab) => {
+      await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      const first = await idle(tab);
+      assert.match(text(first), /► 01 REPO STANDARDS/);
+      assert.doesNotMatch(text(first), /HEMICICLO/);
+      assert.match(first.rows.at(-1)!, /^ {3}0% /);
+
+      await drag(tab, 420, 300, 140);
+      const end = await drawn(tab, /05 HEMICICLO/);
+      assert.match(text(end), /05 HEMICICLO +\n +Hemiciclo i/);
+      assert.match(end.rows.at(-1)!, /^ 100% /);
+
+      await drag(tab, 420, 140, 300);
+      await drawn(tab, /01 REPO STANDARDS/);
+
+      // the channel's own link goes back to the top
+      await drag(tab, 420, 300, 140);
+      const channel = (await drawn(tab, /05 HEMICICLO/)).regions.find(
+        (region) => region.row === 2 && region.href === list,
+      )!;
+      await tap(tab, channel.x, channel.y);
+      await drawn(tab, /► 01 REPO STANDARDS/);
+
+      // focus brings a project into view, and so does coming back from it
+      const last = `main a[href="${list}hemiciclo/"]`;
+      await tab.run(`document.querySelector('${last}').focus()`);
+      await drawn(tab, /► 05 HEMICICLO/);
+      await tab.run("document.activeElement.blur()");
+      await drag(tab, 420, 140, 300);
+      await drawn(tab, /01 REPO STANDARDS/);
+      await tab.run(`document.querySelector('${last}').click()`);
+      await tunedTo(tab, `${list}hemiciclo/`);
+      await press(tab, "Escape");
+      const back = await tunedTo(tab, list);
+      assert.match(text(back.state), /► 05 HEMICICLO +\n +Hemiciclo i/);
+
+      // and a tap opens it
+      const row = back.state.regions.find((r) => r.text === "05 HEMICICLO")!;
+      await tap(tab, row.x, row.y);
+      await tunedTo(tab, `${list}hemiciclo/`);
+    });
+  }
 });
 
 test("focused project links fit phone rows in every locale (lutzseverino/receiver#10)", async () => {

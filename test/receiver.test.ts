@@ -18,6 +18,7 @@ import { testConcurrency } from "./support/concurrency.ts";
 import {
   activate,
   at,
+  drag,
   idle,
   inspect,
   openTab,
@@ -352,19 +353,7 @@ describe("receiver", { concurrency: testConcurrency().receiver }, () => {
         height: 500,
       });
       await skipIntro(touch);
-      await touch.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [{ x: 160, y: 400 }],
-      });
-      for (let y = 380; y >= 200; y -= 20)
-        await touch.send("Input.dispatchTouchEvent", {
-          type: "touchMove",
-          touchPoints: [{ x: 160, y }],
-        });
-      await touch.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-      });
+      await drag(touch, 160, 400, 200);
       await until(
         async () => (await inspect(touch))!.scroll > 0,
         "a drag scroll",

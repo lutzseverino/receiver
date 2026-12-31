@@ -73,6 +73,9 @@ export type LayoutContext = {
   sound: Pick<Sound, "click" | "tune" | "quiet">;
 };
 
+/** The first row a body shows, and the furthest that can be. */
+export type Scroller = { at: number; most: number };
+
 /** A channel's own drawing (lutzseverino/receiver#10): it claims the pages it
  * draws and paints their body on the grid. A layout with `lines` leaves
  * those to the display's text drawing, which scrolls them and follows the
@@ -80,9 +83,12 @@ export type LayoutContext = {
 export interface ChannelLayout {
   claims(page: Page): boolean;
   /** The page's body as lines `width` cells wide, which the display draws
-   * and scrolls; a layout without them draws the whole body itself and the
-   * body never scrolls. */
+   * and scrolls; a layout without them draws the whole body itself, which
+   * scrolls only through its `scroller`. */
   lines?(page: Page, width: number): Line[];
+  /** The scroll of a body the layout draws whole, or `null` on a page whose
+   * `lines` scroll. The display moves `at` as the visitor scrolls. */
+  scroller?(): Scroller | null;
   /** The cells shown at `now`, while a transition hides some of the body. */
   mask?(
     grid: Grid,

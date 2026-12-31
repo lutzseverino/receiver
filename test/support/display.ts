@@ -139,19 +139,23 @@ export async function press(tab: Tab, key: string, shift = false) {
   });
 }
 
+/** Drags a finger over the display from (`x`, `from`) to (`x`, `to`). */
+export async function drag(tab: Tab, x: number, from: number, to: number) {
+  const touch = (type: string, ...touchPoints: { x: number; y: number }[]) =>
+    tab.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", { x, y: from });
+  const moves = Math.ceil(Math.abs(to - from) / 20);
+  for (let i = 1; i <= moves; i++)
+    await touch("touchMove", { x, y: from + ((to - from) * i) / moves });
+  await touch("touchEnd");
+}
+
+/** Taps the point (`x`, `y`). */
+export const tap = (tab: Tab, x: number, y: number) => drag(tab, x, y, y);
+
 /** Clicks the point (`x`, `y`) with a mouse, or taps it on a phone. */
 export async function pointAt(tab: Tab, width: number, x: number, y: number) {
-  if (width <= 600) {
-    await tab.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    await tab.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    return;
-  }
+  if (width <= 600) return tap(tab, x, y);
   await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   for (const type of ["mousePressed", "mouseReleased"])
     await tab.send("Input.dispatchMouseEvent", {
