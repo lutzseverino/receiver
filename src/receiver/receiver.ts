@@ -487,9 +487,9 @@ export async function startReceiver({
       } else {
         const left = `${locked ? `P${preset}` : "SEEK"} ${fs}`;
         put(0, 0, left, 1);
-        const room = Math.max(0, cols - 4 - left.length);
+        const room = Math.max(0, cols - 3 - left.length);
         const shown = name.slice(0, room);
-        put(cols - 3 - shown.length, 0, shown, 1);
+        put(cols - 2 - shown.length, 0, shown, 1);
         put(cols - 1, 0, signal(sig), 1);
       }
     };

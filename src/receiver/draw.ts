@@ -11,9 +11,10 @@ import { wrap, type Grid } from "./layout.ts";
 export const ellipsis = (text: string, width: number) =>
   (text.length > width - 3 ? text.slice(0, width - 3).trimEnd() : text) + "...";
 
-/** `text` as it fits in `width` cells: whole, or cut with an ellipsis. */
+/** `text` as it fits in `width` cells: whole, or cut with an ellipsis, or
+ * nothing where not even a character fits before one. */
 export const fit = (text: string, width: number) =>
-  text.length > width ? ellipsis(text, width) : text;
+  text.length <= width ? text : width > 3 ? ellipsis(text, width) : "";
 
 /** `text` wrapped to `width` cells, between words where it can. */
 export const wrapText = (text: string, width: number): string[] =>

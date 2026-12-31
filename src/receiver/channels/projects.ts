@@ -168,8 +168,8 @@ function linkRows<T extends { text: string }>(items: T[], width: number) {
   return [];
 }
 
-/** The split's geometry for `cols` cells: its width, its left edge, the
- * list's width, and each project's rows. */
+/** The split's geometry for `cols` cells: its width, its left edge and
+ * the list's width. */
 function split(cols: number) {
   const W = Math.min(cols - 4, 112);
   const narrow = W < 60;
@@ -178,7 +178,6 @@ function split(cols: number) {
     x0: Math.floor((cols - W) / 2),
     narrow,
     lw: narrow ? W : Math.min(30, Math.floor(W * 0.36)),
-    per: narrow ? 3 : 2,
   };
 }
 
@@ -223,6 +222,9 @@ function preview(
 /** A project's hero: its name, large when it fits, its tagline and its
  * meta; rows count from its top. */
 function hero(project: Project, width: number) {
+  // the cells between the frame's edge and the words, fewer on a phone
+  const inset = width < 30 ? 2 : 3;
+  width -= 2 * inset;
   const beside =
     project.logo && width - project.logo.cols - 3 >= 24 ? project.logo : null;
   const logo = beside ?? project.narrowLogo;
@@ -240,6 +242,7 @@ function hero(project: Project, width: number) {
   const rows = above + Math.max(words, beside?.rows ?? 0);
   return {
     logo,
+    inset,
     indent,
     textAt: beside ? Math.floor((rows - words) / 2) : above,
     logoY: beside ? (rows * 8 - beside.size) / 2 : 0,
@@ -312,15 +315,25 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       sel = 0;
       selected = idOf(projects[0]!.open?.pathname ?? "");
     }
-    // the selection stays in view
-    const a0 = sel * L.per;
-    const a1 = a0 + L.per - 1;
+    // a phone too short for a blank row after each project closes them up,
+    // except while focus may be on links that take that row
+    const per =
+      L.narrow && (projects.length * 3 <= view || indexOf(focused) >= 0)
+        ? 3
+        : 2;
+    // the selection stays in view, and the list never scrolls past its end
+    const a0 = sel * per;
+    const a1 = a0 + per - 1;
     if (a0 - 1 < listScroll) listScroll = Math.max(0, a0 - 1);
     else if (a1 + 1 >= listScroll + view) listScroll = a1 + 2 - view;
+    listScroll = Math.max(
+      0,
+      Math.min(listScroll, projects.length * per - view),
+    );
 
     const A = clip(grid, top, bottom);
     projects.forEach((project, i) => {
-      const r = top + i * L.per - listScroll;
+      const r = top + i * per - listScroll;
       const on = i === sel;
       const label = `${String(i + 1).padStart(2, "0")} ${project.name.toUpperCase()}`;
       const hot = grid.hover === project.open;
@@ -361,13 +374,16 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
         return;
       }
       const under = project.onAir && !beside ? `${project.onAir} · ` : "";
-      if (under) A.put(L.x0 + 5, r + 1, under, on ? 0.9 : 0.5);
-      A.put(
-        L.x0 + 5 + under.length,
-        r + 1,
-        fit(project.tagline, L.W - 5 - under.length),
-        0.45,
-      );
+      const tagline = fit(project.tagline, L.W - 5 - under.length);
+      // the words stand alone where they leave the tagline no room
+      if (under)
+        A.put(
+          L.x0 + 5,
+          r + 1,
+          tagline ? under : project.onAir!,
+          on ? 0.9 : 0.5,
+        );
+      A.put(L.x0 + 5 + under.length, r + 1, tagline, 0.45);
       if (project.open) A.region(L.x0, L.x0 + L.W - 1, r + 1, project.open);
     });
     if (L.narrow) return;
@@ -463,7 +479,7 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
 
   function drawHero(grid: Grid, project: Project) {
     const { top, bottom, left, width } = grid.body;
-    const H = hero(project, width - 6);
+    const H = hero(project, width);
     const last = H.logo
       ? Math.min(bottom, top + grid.reveal - grid.scroll - 1)
       : bottom;
@@ -486,8 +502,9 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
           ]
         : [],
     );
-    if (H.logo) paintLogo(A, H.logo, (left + 3) * 5, (r0 + 2) * 8 + H.logoY);
-    const x = left + 3 + H.indent;
+    if (H.logo)
+      paintLogo(A, H.logo, (left + H.inset) * 5, (r0 + 2) * 8 + H.logoY);
+    const x = left + H.inset + H.indent;
     const y = r0 + 2 + H.textAt;
     if (H.scale === 2) A.big(H.nameLines[0]!, 2, x * 5, y * 8, 1);
     else H.nameLines.forEach((line, i) => A.put(x, y + i, line, 1));
@@ -503,7 +520,7 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
       if (!project) return [];
       // a project's page: the way back, the hero, painted over the rows
       // left for it, then the facts, the links and the lead
-      const H = hero(project, width - 6);
+      const H = hero(project, width);
       const lines: Line[] = [];
       const blank = () => lines.push({ segments: [] });
       const back = backLine(page);

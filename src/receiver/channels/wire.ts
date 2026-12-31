@@ -6,7 +6,7 @@
 // dispatch. Whatever the wire shows after a tune prints row by row, a head
 // running ahead of the text.
 import { displayLabel } from "../font.ts";
-import { fit } from "../draw.ts";
+import { wrapText } from "../draw.ts";
 import {
   textLines,
   type ChannelLayout,
@@ -35,7 +35,8 @@ export function readWire(main: HTMLElement) {
   };
 }
 
-/** The list's lines `width` wide: each year, then its posts a row apart. */
+/** The list's lines `width` wide: each year, then its posts a row apart. A
+ * title that doesn't fit beside its date wraps above it. */
 function listLines(
   { empty, years }: ReturnType<typeof readWire>,
   width: number,
@@ -51,13 +52,23 @@ function listLines(
       if (!link) continue;
       const mark = language ? `${language}  ` : "";
       const right = mark.length + date.length;
-      const title = fit(displayLabel(link.textContent), width - right - 3);
+      const titles = wrapText(displayLabel(link.textContent), width).map(
+        // the titles, as round 13 draws them, are not underlined
+        (text) => ({ text, brightness: 0.78, target: link, underline: false }),
+      );
+      const beside =
+        titles.length === 1 && titles[0]!.text.length <= width - right - 3
+          ? titles.pop()!
+          : null;
       lines.push(
+        ...titles.map((title) => ({ segments: [title] })),
         {
           segments: [
-            // the titles, as round 13 draws them, are not underlined
-            { text: title, brightness: 0.78, target: link, underline: false },
-            { text: " ".repeat(width - title.length - right), brightness: 0 },
+            ...(beside ? [beside] : []),
+            {
+              text: " ".repeat(width - (beside?.text.length ?? 0) - right),
+              brightness: 0,
+            },
             ...(mark ? [{ text: mark, brightness: 0.5 }] : []),
             { text: date, brightness: 0.38 },
           ],
