@@ -1,237 +1,86 @@
-# Writing Agent Briefs
+# Agent Brief
 
-An agent brief is a structured comment posted on a GitHub issue or PR before it moves to `ready-for-agent`; readiness follows a review by someone who did not write it, as [SKILL.md](SKILL.md) describes. It is the authoritative specification that an AFK agent will work from. The original body and discussion are context: the agent brief is the contract.
+Describe the change to build or, for a PR, what remains to finish or fix.
+Follow [Publication mode](SKILL.md#publication-mode).
 
-The brief states **what the agent should do**, which stretches to both surfaces: for an issue, that's building the change from nothing; for a PR, it's what's left to do *to the existing diff*: finish it, close gaps, address review points. Same principles either way; the PR example below shows the difference.
+## Inputs and decisions
 
-## Principles
+Verify every required input is available in the repository, issue, discussion
+or public URLs. Check host material for secrets before posting its non-secret
+content on the issue. Copy decisions with dates and quoted words. Cite the
+repository record, never a private workbench, host path or instruction.
 
-### Available inputs
+State settled behavior, including inferred answers. Leave implementation
+choices open. Name durable interfaces, types, signatures and config shapes
+instead of paths or line numbers. Keep the summary and each list item to one
+sentence and current and desired behavior to three sentences each.
 
-A brief's required implementation material must be in the repository, the issue and its comments, or public URLs. A host-only path cannot be the sole required source. Before readiness, check host material for secrets and post the non-secret material on the issue, quoted or attached, then cite it from the brief. Independent acceptance review verifies input availability along with the brief's other requirements.
+## Writing a brief
 
-### Durability over precision
+Name adjacent work under **Out of scope**. In **Seams**, record the
+[Ownership check](../codebase-design/OWNERSHIP.md) result, either
+`No trigger` or the triggered analysis and chosen default or accepted
+override. If the check is missing, stop before writing or accepting.
+For live evidence follow Implementation contracts in
+the contribution guide. If split, block the live-acceptance ticket on the
+source and link it from the source PR without closing it. State any reserved owner review before merge in the contract and
+keep the dated source in notes.
 
-The issue may sit in `ready-for-agent` for days or weeks. The codebase will change in the meantime. Write the brief so it stays useful even as files are renamed, moved, or refactored.
+## Design acceptance criteria
 
-- **Do** describe interfaces, types, and behavioral contracts
-- **Do** name specific types, function signatures, or config shapes that the agent should look for or modify
-- **Don't** reference file paths: they go stale
-- **Don't** reference line numbers
-- **Don't** assume the current implementation structure will remain the same
+For UI, visual and icon work include these outcomes for PR review.
 
-### Behavioral, not procedural
+- Before building, a token plan records a small color set, type roles,
+  layout sketch and design principles.
+- A self-review names generic design tells of its own choosing and gives
+  a verdict on each.
+- Built screens have screenshots and a critique before review.
+- Icon work has a vector master judged against a named reference icon of
+  the same family.
 
-Describe **what** the system should do, not **how** to implement it. The agent will explore the codebase fresh and make its own implementation decisions.
+## Brief and notes
 
-- **Good:** "The `SkillConfig` type should accept an optional `schedule` field of type `CronExpression`"
-- **Bad:** "Open src/types/skill.ts and add a schedule field on line 42"
-- **Good:** "When a user runs `/triage` with no arguments, they should see a summary of issues needing attention"
-- **Bad:** "Add a switch statement in the main handler function"
-
-### Complete acceptance criteria
-
-The agent needs to know when it's done. Every agent brief must have concrete, testable acceptance criteria. Each criterion should be independently verifiable.
-
-- **Good:** "Running `gh issue list --label needs-triage` returns issues that have been through initial classification"
-- **Bad:** "Triage should work correctly"
-
-### Explicit scope boundaries
-
-State what is out of scope. This prevents the agent from gold-plating or making assumptions about adjacent features.
-
-### Decisions, not options
-
-The implementing agent can't ask the owner anything, so a brief settles every question of intent before it is accepted. State each owner decision as behavior. A brief that needs one of these is not finished; its question goes to the orchestrating agent, which infers the answer under the inference test or takes it to the owner:
-
-- **Bad:** "Retry for a reasonable period (agent's choice)"
-- **Bad:** "Either drop the row or fail the export"
-- **Bad:** "Fall back to 60 minutes when no window is configured", when nobody chose 60 minutes
-- **Bad:** "Open question: should admins be exempt?"
-- **Good:** "Retry for 30 minutes after the first failure, then mark the Parcel failed", with the owner's decision linked from the triage notes
-
-When the owner has reserved review before merge, state that designation as contract behavior and retain its dated decision source in the triage notes for the worker's PR handoff. Use the recorded reservation, not a routing label, as its source. Follow the `github-repository-configuration` rules' Designated owner review gate in both profiles; applicable installed rules retain merge ownership and continuation.
-
-Implementation choices that don't change what users or operators see stay with the agent; leave them out.
-
-## Triage notes
-
-The triage notes that accompany a brief follow it in the same comment, never between the disclaimer and the `## Agent Brief` heading. Fact-finding and owner decisions posted before the brief exists are separate triage notes comments. A brief's notes cover:
-
-- **Path**: code-bound or intent-bound, with a one-line reason.
-- **Verification**: what was checked and how (reproduction, code path, tests run), and where the redundancy search looked.
-- **Owner decisions**: each decision the brief relies on, including any owner-review reservation, with its date and a link to where the owner gave it; for a grill's brief, pasted from the grill record.
-- **Inferred intent**: each answer the orchestrating agent inferred under the inference test, which the brief states as behavior, with its citation: the owner's approved goal, recorded decision or wish, or quoted words, with its date and where it was given.
-- **Dependencies**: issues that must land first, for the reviewer to record as blockers.
-- **Model**: when the installed rules ask for it, one suggested `model:` label with a one-line reason, for the reviewer to apply or replace.
-- **Owner questions**: none, for a brief ready for review.
-
-## Template
+Choose `bug` or `enhancement`. Follow this shape, replacing the example.
+Show questions and **Inferred intent** above the collapsed notes, each
+inference with its dated quote and citation for veto. Update the counts.
+A brief for acceptance has no open questions. Where
+[factory labels](ACCEPT.md#factory-labels) apply, include the suggested label and guidance-based reason in notes. A factory
+run records its choice. Hand posts end with the triage footer from
+`comment`, which goes before `## Original request` in body mode. Keep progress in PRs,
+sub-issue states and comments after readiness.
 
 ```markdown
-## Agent Brief
+✅ **Ready for implementation** · code-bound · priority low
 
-**Category:** bug / enhancement
-**Summary:** one-line description of what needs to happen
-
-**Current behavior:**
-Describe what happens now. For bugs, this is the broken behavior.
-For enhancements, this is the status quo the feature builds on.
-
-**Desired behavior:**
-Describe what should happen after the agent's work is complete.
-Be specific about edge cases and error conditions.
-
-**Key interfaces:**
-- `TypeName`: what needs to change and why
-- `functionName()` return type: what it currently returns vs what it should return
-- Config shape: any new configuration options needed
-
-**Acceptance criteria:**
-- [ ] Specific, testable criterion 1
-- [ ] Specific, testable criterion 2
-- [ ] Specific, testable criterion 3
-
-**Out of scope:**
-- Thing that should NOT be changed or addressed in this issue
-- Adjacent feature that might seem related but is separate
-```
-
-## Examples
-
-### Good agent brief (bug)
-
-```markdown
 ## Agent Brief
 
 **Category:** bug
-**Summary:** Skill description truncation drops mid-word, producing broken output
+**Summary:** Preserve signer names in CSV exports.
 
-**Current behavior:**
-When a skill description exceeds 1024 characters, it is truncated at exactly
-1024 characters regardless of word boundaries. This produces descriptions
-that end mid-word (e.g. "Use when the user wants to confi").
+**Current behavior:** Export replaces accented letters with question marks.
 
-**Desired behavior:**
-Truncation should break at the last word boundary before 1024 characters
-and append "..." to indicate truncation.
+**Desired behavior:** Export signer names unchanged in UTF-8.
 
 **Key interfaces:**
-- The `SkillMetadata` type's `description` field: no type change needed,
-  but the validation/processing logic that populates it needs to respect
-  word boundaries
-- Any function that reads SKILL.md frontmatter and extracts the description
+
+- The CSV export's signer column carries the original name.
 
 **Acceptance criteria:**
-- [ ] Descriptions under 1024 chars are unchanged
-- [ ] Descriptions over 1024 chars are truncated at the last word boundary
-      before 1024 chars
-- [ ] Truncated descriptions end with "..."
-- [ ] The total length including "..." does not exceed 1024 chars
+
+- [ ] Reading the exported CSV as UTF-8 returns “Zoë” for signer “Zoë”.
+- [ ] ASCII names still round-trip unchanged.
 
 **Out of scope:**
-- Changing the 1024 char limit itself
-- Multi-line description support
+
+- Changing column order or names.
+
+**Seams:** No trigger
+
+<details>
+<summary><b>Triage notes</b> · owner questions: none · inferred intent: none · model <model></summary>
+
+Path and reason, reproduction, code paths, tests and redundancy search locations.
+Dated owner decisions and quotes, dependencies and model reason.
+
+</details>
 ```
-
-### Good agent brief (enhancement)
-
-```markdown
-## Agent Brief
-
-**Category:** enhancement
-**Summary:** Add `.out-of-scope/` directory support for tracking rejected feature requests
-
-**Current behavior:**
-When a feature request is rejected, the issue is closed with a `wontfix` label
-and a comment. There is no persistent record of the decision or reasoning.
-Future similar requests require the maintainer to recall or search for the
-prior discussion.
-
-**Desired behavior:**
-Rejected feature requests should be documented in `.out-of-scope/<concept>.md`
-files that capture the decision, reasoning, and links to all issues that
-requested the feature. When triaging new issues, these files should be
-checked for matches.
-
-**Key interfaces:**
-- Markdown file format in `.out-of-scope/`: each file should have a
-  `# Concept Name` heading, a `**Decision:**` line, a `**Reason:**` line,
-  and a `**Prior requests:**` list with issue links
-- The triage workflow should read all `.out-of-scope/*.md` files early
-  and match incoming issues against them by concept similarity
-
-**Acceptance criteria:**
-- [ ] Closing a feature as wontfix creates/updates a file in `.out-of-scope/`
-- [ ] The file includes the decision, reasoning, and link to the closed issue
-- [ ] If a matching `.out-of-scope/` file already exists, the new issue is
-      appended to its "Prior requests" list rather than creating a duplicate
-- [ ] During triage, existing `.out-of-scope/` files are checked and surfaced
-      when a new issue matches a prior rejection
-
-**Out of scope:**
-- Automated matching (human confirms the match)
-- Reopening previously rejected features
-- Bug reports (only enhancement rejections go to `.out-of-scope/`)
-```
-
-### Good agent brief (PR)
-
-For a PR, "Current behavior" describes the state of the diff, and the brief asks the agent to finish or fix it rather than build from scratch.
-
-```markdown
-## Agent Brief
-
-**Category:** enhancement
-**Summary:** Finish the contributor's `--json` output flag for `triage list`
-
-**Current behavior:**
-The PR adds a `--json` flag that serializes the issue list to JSON. The happy
-path works and the diff matches the project's command structure. Two gaps
-remain: errors are still printed as human text (not JSON), and the new flag has
-no test coverage.
-
-**Desired behavior:**
-With `--json`, all output (including errors) is well-formed JSON on stdout,
-and the command's exit codes are unchanged. The existing human-readable output
-is untouched when the flag is absent.
-
-**Key interfaces:**
-- The command's error path should emit `{ "error": string }` under `--json`
-  instead of the plain-text error
-- Reuse the existing serializer the PR already added; don't introduce a second
-
-**Acceptance criteria:**
-- [ ] `triage list --json` emits valid JSON for both success and error cases
-- [ ] Exit codes match the non-JSON command
-- [ ] A test covers the `--json` success output and one error case
-- [ ] Default (non-JSON) output is byte-for-byte unchanged
-
-**Out of scope:**
-- Adding `--json` to any other command
-- Changing the JSON shape of the success payload the PR already defined
-```
-
-### Bad agent brief
-
-```markdown
-## Agent Brief
-
-**Summary:** Fix the triage bug
-
-**What to do:**
-The triage thing is broken. Look at the main file and fix it.
-The function around line 150 has the issue.
-
-**Files to change:**
-- src/triage/handler.ts (line 150)
-- src/types.ts (line 42)
-```
-
-This is bad because:
-- No category
-- Vague description ("the triage thing is broken")
-- References file paths and line numbers that will go stale
-- No acceptance criteria
-- No scope boundaries
-- No description of current vs desired behavior

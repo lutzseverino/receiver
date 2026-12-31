@@ -1,109 +1,121 @@
 ---
 name: to-tickets
-description: Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker).
-disable-model-invocation: true
+description: Use when asked or assigned to split a plan into tickets, or called by another skill to publish the split and its native links.
+disable-model-invocation: false
 ---
 
-A prompt or brief naming this skill is its invocation.
+Split the plan into tickets that can each merge with passing checks.
+Publish blockers first and return the contracts for independent review.
 
-# To Tickets
+## Gather context
 
-Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each declaring the tickets that **block** it.
+Read the plan or conversation and fetch referenced issues with their
+discussion.
+For a grill missing its specification, call `to-spec` first. For an amendment,
+take only the revised specification's delta and update affected contracts
+and native links.
 
-The issue tracker and triage label vocabulary should have been provided to you.
+Check unfamiliar code, glossary terms and reasons behind relevant ADRs.
+Reuse dated answers and plan approval. Decide open choices and mark them as yours. Return any only the owner can answer.
 
-## Process
+## Draft the split
 
-### 1. Gather context
+Put preparatory refactors first. Each ordinary ticket cuts one demonstrable
+path through the relevant layers and tests and fits one fresh context.
 
-Work from whatever is already in the conversation context. If the user passes a reference (a spec path, an issue number or URL) as an argument, fetch it and read its full body and comments.
+- **Wide refactor** where no vertical slice can pass alone. Add the new form
+  alongside the old. Block each migration batch on that expansion. Group
+  callers by impact, combining batches that cannot pass separately. Block
+  removal of the old form on every migration.
+- For **deepening** under the `codebase-design` skill, state the structural
+  outcome and `Behaviour changes: none` or list each change. Write one
+  criterion naming a type, parameter or function that must disappear.
+  Include durable removals in `Deletes:`.
+  Replace shallow-module tests. Keep external assertions unchanged except
+  for listed behavior changes.
+- When a **cross-repository switch** could break a deployed producer,
+  consumer or host, give each release, adoption, host step and recovery
+  its own ticket where owned. Prerequisites block the switch, which
+  blocks steps only possible afterwards. Keep host and access details in
+  owner setup. Show who can deliver each step in every intervening deployed
+  state, checking base-branch merge tooling, ready contracts and results,
+  and installed versions. Later activation changes need an amendment.
+- **Live evidence** follows Implementation contracts in the contribution
+  guide. In the split case block live acceptance on the source, require
+  recorded evidence and link the ticket from the source PR without closing it.
+- **UI, visual or icon work** takes the
+  [design acceptance criteria](../triage/AGENT-BRIEF.md#design-acceptance-criteria).
 
-### 2. Explore the codebase (optional)
+Keep blockers acyclic. Include real prerequisites and put a ticket declaring
+a surface in `Deletes:` ahead of tickets editing it. Serialize overlapping
+writes only for the same authored passage or shared list, table or registry.
+Name it in **Blocked by**. Different passages in one file can proceed together.
 
-If you have not already explored the codebase, do so to understand the current state of the code. Ticket titles and descriptions should use the project's domain glossary vocabulary, and respect ADRs in the area you're touching.
+Present a numbered split with title, blockers and what each delivers.
+Supply evidence for size, dependencies, independent merges and test seams.
+Flag facts still needing verification for review.
 
-Look for opportunities to prefactor the code to make the implementation easier. "Make the change easy, then make the easy change."
+## Publish
 
-### 3. Draft vertical slices
+Resolve destination and labels from `docs/agents/issue-tracker.md` and
+`docs/agents/triage-labels.md`. Default to canonical roles. Ask if local
+versus hosted remains unclear. Copy relied-on decisions, dates and quotes
+into each contract. Omit paths and code except precise excerpts credited
+to a prototype.
 
-Break the work into **tracer bullet** tickets.
+### Hosted tracker
 
-<vertical-slice-rules>
+Follow the ticket form and end each body as `comment` says. Publish one issue
+body per ticket in its responsible repository. Fill in the three footprint lines with superseded ADRs and issues
+and durable surfaces separated by semicolons.
 
-- Each slice cuts a narrow but COMPLETE path through every layer (schema, API, UI, tests): vertical, NOT a horizontal slice of one layer
-- A completed slice is demoable or verifiable on its own
-- Each slice is sized to fit in a single fresh context window
-- Any prefactoring should be done first
-
-</vertical-slice-rules>
-
-Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
-
-**Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. Every ticket merges into its base branch on its own, with its checks passing: when even the batches can't stay green alone, fold the batches that can't into one ticket.
-
-### 4. Quiz the user
-
-Present the proposed breakdown as a numbered list. For each ticket, show:
-
-- **Title**: short descriptive name
-- **Blocked by**: which other tickets (if any) must complete first
-- **What it delivers**: the end-to-end behaviour this ticket makes work
-
-Ask the user:
-
-- Does the granularity feel right? (too coarse / too fine)
-- Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
-- Should any tickets be merged or split further?
-
-Iterate until the user approves the breakdown.
-
-### 5. Publish the tickets to the configured tracker
-
-Publish the approved tickets. **How** depends on the configured tracker; the tickets are the same either way, only the shape of the blocking edges changes:
-
-- **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below: one ticket per file, never a single combined file.
-- **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Link each ticket to its parent and its blockers with the platform's native sub-issue and blocking relationships: the "Parent" and "Blocked by" sections restate those links for the reader and never stand in for them. If a native link can't be created, stop and report which one, rather than leaving the edge only in the body.
-
-Publish each ticket awaiting review, without the AFK-ready role: readiness is a separate review of each published ticket, by someone other than you who holds a role the repository authorizes for readiness, after any revision notice the tracker posts, with the companion labels its rules require. A parent's readiness follows the publication of its tickets.
-
-Once reviewed, work the **frontier**: any ready ticket whose blockers are all done. For a purely linear chain that means top to bottom.
-
-Do NOT close or modify any parent issue.
-
-<local-ticket-template>
-
-# <NN>: <Ticket title>
-
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
-
-**Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
-
-**Status:** needs-triage
-
-- [ ] Acceptance criterion 1
-- [ ] Acceptance criterion 2
-
-</local-ticket-template>
-
-<issue-template>
-
+```markdown
 ## Parent
 
-A reference to the parent issue on the tracker (if the source was an existing issue, otherwise omit this section).
+Link to the specification. Omit this section for a standalone ticket.
 
 ## What to build
 
-The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
+End-to-end behavior from the user's perspective or the deepening outcome.
+
+Supersedes: none
+Adds: none
+Deletes: none
 
 ## Acceptance criteria
 
-- [ ] Criterion 1
-- [ ] Criterion 2
+- [ ] Independently verifiable outcome.
 
 ## Blocked by
 
-- A reference to each blocking ticket, or "None (can start immediately)".
+Blocker references and overlap reasons or "None (readiness still required)".
+```
 
-</issue-template>
+As each issue opens, link it as a native sub-issue of the one specification
+and add a native blocking relationship for each prerequisite, passing the
+blocker's numeric database ID as `issue_id`. Check each response. Body references alone establish neither link. On failure stop
+publication immediately and report the exact missing relationship and
+platform error.
 
-In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+### Local tracker
+
+Number from 01 in dependency order. Write one file per ticket at
+`.scratch/<feature-slug>/issues/<NN>-<slug>.md`.
+
+```markdown
+# <NN>: <Ticket title>
+
+**What to build:** End-to-end behavior or deepening outcome.
+
+**Blocked by:** Numbers and titles with overlap reasons or "None (readiness still required)".
+
+**Status:** state:triage
+
+- [ ] Independently verifiable outcome.
+```
+
+## Handoff
+
+Return exact contracts and native-link responses for independent acceptance
+with `triage`, including the parent's after linking and any edited contract's. Keep the parent open. Only ready tickets with closed
+blockers can start. Track progress in PRs, comments and sub-issue states.

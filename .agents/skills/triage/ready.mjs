@@ -1,137 +1,139 @@
 #!/usr/bin/env node
 
 import { setTimeout as wait } from "node:timers/promises";
-import {
-  issueContractResult,
-  isSpecification,
-} from "../../../scripts/validate-issue-contract.mjs";
+import { isDeepStrictEqual } from "node:util";
 import {
   connectionFor,
   executedAsScript,
-  requestData,
+  pinnedFiles,
+  requestTimeoutMs,
 } from "../babysit/platform.mjs";
+import { runtimeModule } from "../babysit/runtime-module.mjs";
 
-const readiness = new Set(["ready-for-agent", "ready-for-human"]);
-
-// Eligibility follows installed rules in the selected destination, independently
-// of the checkout that supplies this command. Pin the default tip before reading.
-async function factoryPolicy(connection) {
-  const repository = connection.repository.path;
-  const [owner, name] = repository.split("/");
-  const query = async (source, variables = {}) => {
-    const response = await requestData(connection, {
-      method: "POST",
-      path: "/graphql",
-      body: { query: source, variables: { owner, name, ...variables } },
-    });
-    if (response?.errors?.length || !response?.data?.repository)
-      throw new Error(
-        `Could not establish factory applicability for ${repository}.`,
-      );
-    return response.data.repository;
-  };
-  const destination =
-    await query(`query TriageReadinessPolicy($owner: String!, $name: String!) {
-    repository(owner: $owner, name: $name) {
-      nameWithOwner
-      defaultBranchRef { name target { __typename oid } }
-    }
-  }`);
-  const branch = destination.defaultBranchRef;
-  const revision = branch?.target?.oid;
-  if (
-    destination.nameWithOwner?.toLowerCase() !== repository.toLowerCase() ||
-    typeof branch?.name !== "string" ||
-    !branch.name ||
-    branch.target?.__typename !== "Commit" ||
-    !/^[0-9a-f]{40}$/i.test(revision ?? "")
-  )
-    throw new Error(
-      `Could not establish factory applicability for ${repository}: missing default-branch commit.`,
-    );
-  const evidence = `${repository} default branch ${branch.name}@${revision}`;
-  const files = await query(
-    `query TriageFactoryRules($owner: String!, $name: String!, $revision: GitObjectID!, $rules: String!) {
-    repository(owner: $owner, name: $name) {
-      commit: object(oid: $revision) { __typename oid }
-      rules: object(expression: $rules) { __typename }
-    }
-  }`,
-    {
-      revision,
-      rules: `${revision}:.repo-standards/rules/factory-workflow.md`,
-    },
+const { factorySkipLabel } =
+  /** @type {typeof import("../../../operations/lib/factory-labels.mjs")} */ (
+    await import(runtimeModule("operations/lib/factory-labels.mjs"))
   );
-  if (
-    files.commit?.__typename !== "Commit" ||
-    files.commit.oid !== revision ||
-    !(files.rules === null || files.rules?.__typename === "Blob")
-  )
+const {
+  issueContractAccountFiles,
+  pinnedIssueContractAccounts,
+  contractFootprint,
+  footprintRefusal,
+  issueContractResult,
+  isSpecification,
+  latestReadinessApplication,
+  noticePrecedes,
+  observedChangeId,
+  readyLabels,
+  readIssueContractVerdictObservation,
+  readSpecificationFates,
+  sourceReadCredentialName,
+  specificationSourceConnections,
+  stopLabels,
+  supersessionRefusal,
+  verdictFormat,
+} = /** @type {typeof import("../../../vendor/repo-canon/validate-issue-contract.mjs")} */ (
+  await import(runtimeModule("vendor/repo-canon/validate-issue-contract.mjs"))
+);
+
+// The validator binds one ready label; a companion carries no other state.
+const [readyLabel] = readyLabels;
+const triageLabel = "state:triage";
+
+// Seam (deferred): Scriptorium configuration reads; consumers: 6; extraction proposed in https://github.com/lutzseverino/repo-canon/issues/967.
+// A single destination default-branch pin governs both result trust and the
+// factory's model label prefix. The prefix applies only where the repository
+// adopted the factory profile and its configuration names this ready label.
+async function readinessPolicy(connection) {
+  try {
+    const pinned = await pinnedFiles(connection, {
+      ...issueContractAccountFiles,
+      configuration: ".scriptorium/config.json",
+    });
+    const { files, evidence } = pinned;
+    if (!/^profile:\s*["']?factory["']?\s*$/m.test(files.selection ?? ""))
+      return { pinned, prefix: null };
+    const { labels, modelLabelPrefix } =
+      JSON.parse(files.configuration ?? "null") ?? {};
+    if (typeof labels?.ready !== "string" || !modelLabelPrefix?.trim?.())
+      throw new Error(
+        `${evidence}: .scriptorium/config.json names no ready label and model label prefix.`,
+      );
+    return {
+      pinned,
+      prefix: labels.ready === readyLabel ? modelLabelPrefix : null,
+    };
+  } catch (error) {
     throw new Error(
-      `Could not establish factory applicability at ${evidence}.`,
+      `Could not establish factory applicability and trusted accounts: ${error.message}`,
+      { cause: error },
     );
-  return { factory: files.rules !== null, evidence };
+  }
 }
 
-async function actingAccount(connection) {
-  // /user excludes installation tokens. Resolve the authenticated login through
-  // GraphQL, then retain REST's precise account type using the same credential.
-  const identity = await requestData(connection, {
-    method: "POST",
-    path: "/graphql",
-    body: {
-      query:
-        "query TriageActingAccount { viewer { __typename login databaseId } }",
-    },
-  });
-  const viewer = identity?.data?.viewer;
-  if (
-    identity?.errors?.length ||
-    !["User", "Bot"].includes(viewer?.__typename) ||
-    typeof viewer.login !== "string" ||
-    !viewer.login.trim() ||
-    !Number.isInteger(viewer.databaseId)
-  )
-    throw new Error("Could not identify the readiness acting account.");
-  // GraphQL omits the "[bot]" suffix that REST logins and events carry.
-  const login =
-    viewer.__typename === "Bot" && !viewer.login.endsWith("[bot]")
-      ? `${viewer.login}[bot]`
-      : viewer.login;
-  const actor = await requestData(connection, {
-    path: `/users/${encodeURIComponent(login)}`,
-  });
-  // The matching account ID keeps a same-named person from standing in for it.
-  if (
-    !["User", "Bot", "App"].includes(actor?.type) ||
-    actor.login !== login ||
-    actor.id !== viewer.databaseId
-  )
-    throw new Error("Could not identify the readiness acting account.");
-  return actor;
-}
-
-async function snapshot(connection, number) {
+async function snapshot(connection, number, validatorLogin) {
   const tracker = connection.issueTracker;
   const issue = await tracker.issue(number);
   const comments = await tracker.comments(number);
   const events = await tracker.labelChanges(number);
-  // The validator's own reader interprets its published result.
-  const { comment: feedback, state } = issueContractResult(comments);
-  const latest = events.findLast(
-    (event) =>
-      readiness.has(event.label) &&
-      !(
-        event.action === "removed" &&
-        event.actor?.login === "github-actions[bot]"
-      ),
-  );
-  return { issue, events, feedback, state, latest };
+  const result = issueContractResult(comments, validatorLogin);
+  const { state } = result;
+  const verdict = state?.format === verdictFormat ? state : null;
+  const observed = observedChangeId(events, validatorLogin);
+  const evaluated = verdict
+    ? verdict.evaluation.observedEventId
+    : (state?.observedEventId ?? state?.reviewEventId ?? null);
+  let processed = observed === evaluated;
+  if (
+    processed &&
+    (verdict ||
+      state?.format === "repo-canon/issue-contract-state/v2" ||
+      state?.baseFormat === "repo-canon/issue-contract-state/v2")
+  ) {
+    const live = await readIssueContractVerdictObservation(
+      connection,
+      issue,
+      comments,
+      events,
+      validatorLogin,
+    );
+    processed = verdict
+      ? isDeepStrictEqual(verdict.observation, live)
+      : state.observation === live.digest;
+    if (processed && verdict?.contract.status === "valid") {
+      const { source } = verdict.contract;
+      const edit =
+        source.type === "issue-body" && source.id === issue.nodeId
+          ? live.bodyEdit
+          : source.type === "comment"
+            ? live.commentEdits.find(({ id }) => id === source.id)?.edit
+            : null;
+      if (!edit || !isDeepStrictEqual(source.edit, edit))
+        throw new Error(
+          "The verdict's selected source differs from the live source edit.",
+        );
+    }
+  }
+  return { issue, events, observed, processed, verdict, ...result };
 }
 
-const processed = ({ state, latest }) =>
-  (state?.observedEventId ?? state?.reviewEventId ?? null) ===
-  (latest ? String(latest.id) : null);
+// Preflight for a new grant: a malformed footprint or a superseded issue
+// without a fate. The validator still judges the grant.
+async function grantRefusal(repository, current, sourceConnectionFor) {
+  const { issue, state, verdict } = current;
+  const footprint = footprintRefusal(
+    (verdict?.contract ?? state).kind,
+    issue.body,
+    repository,
+  );
+  if (footprint || !isSpecification(issue)) return footprint;
+  const supersession = await readSpecificationFates({
+    specification: { repository, number: issue.number },
+    footprint: contractFootprint(issue.body, repository),
+    sourceConnectionFor,
+  });
+  return supersessionRefusal(supersession, repository);
+}
 
 function parentNeedsReapply({ issue, events }, label) {
   if (
@@ -146,23 +148,92 @@ function parentNeedsReapply({ issue, events }, label) {
   return !applied || Date.parse(applied.time) <= Date.parse(issue.linkTime);
 }
 
+function triageApplication({ issue, events }) {
+  if (!issue.labels.includes(triageLabel)) return null;
+  const latest = events.findLast(({ label }) => label === triageLabel);
+  return latest?.action === "added" ? latest.id : null;
+}
+
+// Creates each required companion the repository lacks, keeping existing
+// labels' metadata: model labels under the factory prefix and the skip label.
+async function provisionLabels(connection, prefix, companions) {
+  const requiredLabels = companions
+    .filter((name) => prefix !== null && name.startsWith(prefix))
+    .map((name) => ({
+      name,
+      color: "5319e7",
+      description: `Factory model: ${name.slice(prefix.length)}`,
+    }));
+  if (prefix !== null && companions.includes(factorySkipLabel.name))
+    requiredLabels.push(factorySkipLabel);
+  if (!requiredLabels.length) return;
+  const existing = await connection.issueTracker.labels();
+  for (const definition of requiredLabels) {
+    if (!existing.some((entry) => entry.name === definition.name))
+      await connection.issueTracker.createLabel(definition);
+  }
+}
+
 function checkContract(current, revision) {
-  if (current.state?.status === "needs-attention")
-    throw new Error(`Incomplete contract.\n${current.feedback.body}`);
   if (!current.state)
     throw new Error(
-      current.feedback
-        ? "The validator's contract result has an unknown format; update this command."
+      current.comment
+        ? "The validator's contract result has an unknown format or is malformed."
         : "The validator's contract revision notice is missing.",
     );
-  if (!["awaiting-review", "approved"].includes(current.state.status))
+  const { status, revision: published } =
+    current.verdict?.contract ?? current.state;
+  if (status === "invalid" || status === "needs-attention") {
+    const retained =
+      current.verdict?.grant.status === "current"
+        ? " The last validator verdict records a current readiness grant."
+        : "";
+    throw new Error(`Incomplete contract.${retained}\n${current.comment.body}`);
+  }
+  if (!["valid", "awaiting-review", "approved"].includes(status))
     throw new Error(
       "The feedback does not report a complete contract awaiting review.",
     );
-  if (current.state.revision !== revision)
+  if (published !== revision)
     throw new Error(
       "The reviewed revision differs from the current revision; review the current notice again.",
     );
+  if (current.issue.state !== "open")
+    throw new Error("Readiness requires an open issue.");
+}
+
+function currentGrant({ issue, events, verdict, state }) {
+  if (!issue.labels.includes(readyLabel)) return null;
+  const application = latestReadinessApplication(issue, events);
+  if (verdict) {
+    const { contract, grant } = verdict;
+    if (contract.status !== "valid" || grant.status !== "current") return null;
+    if (!isDeepStrictEqual(grant.application, application))
+      throw new Error(
+        "The verdict's grant does not match the latest readiness application.",
+      );
+    return grant.grantor;
+  }
+  if (state.status !== "approved" || state.label !== readyLabel) return null;
+  if (
+    state.reviewEventId !== application?.id ||
+    state.reviewer !== application?.actor
+  )
+    throw new Error(
+      "The validator's approval does not match the latest readiness application.",
+    );
+  return state.reviewer;
+}
+
+function reportGrant({ issue, verdict }, revision, grantor) {
+  const report = `Issue #${issue.number}: ${readyLabel} approved at ${revision} by @${grantor}.`;
+  const stops = verdict && stopLabels.filter((label) => issue.labels.includes(label));
+  if (stops?.length)
+    throw new Error(
+      `${report} Live stops hold readiness: ${stops.join(", ")}.`,
+    );
+  console.log(report);
+  return 0;
 }
 
 function argumentsFor(argv) {
@@ -173,24 +244,26 @@ function argumentsFor(argv) {
     repository = args[flag + 1];
     args.splice(flag, 2);
   }
-  const [issue, label, revision, ...companions] = args;
+  const [issue, revision, ...companions] = args;
   const number = Number(issue);
   if (
     !/^[1-9]\d*$/.test(issue ?? "") ||
     !Number.isSafeInteger(number) ||
-    !readiness.has(label) ||
     !/^sha256:[a-f0-9]{64}$/.test(revision ?? "") ||
     companions.some(
-      (name) => !name.trim() || name.startsWith("--") || readiness.has(name),
+      (name) =>
+        !name.trim() ||
+        name.startsWith("--") ||
+        name.startsWith("state:") ||
+        name === "wontfix",
     ) ||
     (flag !== -1 && (!repository || repository.startsWith("--")))
   )
     throw new Error(
-      "Usage: node ready.mjs <issue> <ready-for-agent|ready-for-human> <sha256:reviewed-revision> [companion-label ...] [--repo owner/name]",
+      "Usage: node ready.mjs <issue> <sha256:reviewed-revision> [companion-label ...] [--repo owner/name]",
     );
   return {
     number,
-    label,
     revision,
     companions: [...new Set(companions)],
     repository,
@@ -204,131 +277,179 @@ function argumentsFor(argv) {
  * @param {any} [connection]
  * @param {(milliseconds: number) => Promise<unknown>} [pause]
  * @param {() => number} [now]
+ * @param {{ fetch?: typeof globalThis.fetch }} [options]
  */
 export async function main(
   argv = process.argv.slice(2),
   connection,
   pause = wait,
   now = Date.now,
+  { fetch } = {},
 ) {
-  const { number, label, revision, companions, repository } =
-    argumentsFor(argv);
-  connection ??= connectionFor(repository);
-  const actor = await actingAccount(connection);
-  const policy = await factoryPolicy(connection);
-  if (
-    policy.factory &&
-    (actor.type !== "User" || actor.login.endsWith("[bot]"))
-  )
-    throw new Error(
-      `Readiness at ${policy.evidence} requires a person acting account; bot and App accounts cannot start factory work. ` +
-        "Stop at acceptance: report the reviewed brief, revision, suggested labels and blockers to an authorized person. No factory work was started.",
+  const args = argumentsFor(argv);
+  connection ??= connectionFor(args.repository);
+  const sourceConnectionFor = specificationSourceConnections(
+    connection,
+    connectionFor,
+    {
+      credential: process.env[sourceReadCredentialName],
+      fetch,
+      timeoutMs: requestTimeoutMs,
+    },
+  );
+  const { pinned, prefix } = await readinessPolicy(connection);
+  const { resultAccount } = pinnedIssueContractAccounts(pinned, {
+    allowLegacyGithub: true,
+  });
+  try {
+    return await applyReadiness(
+      args,
+      connection,
+      pause,
+      now,
+      resultAccount.login,
+      sourceConnectionFor,
+      prefix,
     );
+  } catch (error) {
+    if (resultAccount.error)
+      throw new Error(`${error.message}\n${resultAccount.error}`, {
+        cause: error,
+      });
+    throw error;
+  }
+}
+
+async function applyReadiness(
+  args,
+  connection,
+  pause,
+  now,
+  validatorLogin,
+  sourceConnectionFor,
+  prefix,
+  triageToRemove = undefined,
+) {
+  const { number, revision, companions } = args;
+  const tracker = connection.issueTracker;
+  const isModel = (name) => prefix !== null && name.startsWith(prefix);
   let before;
   for (;;) {
-    before = await snapshot(connection, number);
-    if (
-      policy.factory &&
-      label === "ready-for-agent" &&
-      !before.issue.subIssues.length &&
-      !isSpecification(before.issue)
-    ) {
-      const models = new Set(
-        [...before.issue.labels, ...companions].filter((name) =>
-          name.startsWith("model:"),
-        ),
-      );
-      if (models.size !== 1)
-        throw new Error(
-          "Factory agent readiness requires exactly one model: label in the resulting issue state; choose one and remove conflicting labels before retrying.",
-        );
-    }
+    before = await snapshot(connection, number, validatorLogin);
+    // Capture once, including absence, across waits and parent renewal.
+    if (triageToRemove === undefined)
+      triageToRemove = triageApplication(before);
     checkContract(before, revision);
-    if (before.issue.state !== "open")
-      throw new Error("Readiness requires an open issue.");
-    if (!processed(before)) {
+    if (
+      !before.processed ||
+      (before.issue.subIssues.length && !before.issue.linkTime)
+    ) {
       await pause(2000);
       continue;
     }
-    const staleParent = parentNeedsReapply(before, label);
+    const missing = companions.filter(
+      (name) => !before.issue.labels.includes(name),
+    );
+    const grantor = currentGrant(before);
+    if (!grantor && before.issue.labels.includes(readyLabel))
+      throw new Error(
+        `${before.verdict?.grant.reason ?? "Readiness is already present."}\nRemove the existing ${readyLabel} label, then review the current revision notice and retry.`,
+      );
+    const renewParent = grantor && parentNeedsReapply(before, readyLabel);
+    if (grantor && !renewParent && !missing.length)
+      return reportGrant(before, revision, grantor);
+
     if (
-      before.state.status !== "awaiting-review" &&
-      !(staleParent && before.state.status === "approved")
+      prefix !== null &&
+      !before.issue.subIssues.length &&
+      !isSpecification(before.issue) &&
+      new Set([...before.issue.labels, ...companions].filter(isModel)).size !==
+        1
+    )
+      throw new Error(
+        `Factory agent readiness requires exactly one ${prefix} label in the resulting issue state; choose one and remove conflicting labels before retrying.`,
+      );
+
+    if (grantor && !renewParent) {
+      await provisionLabels(connection, prefix, missing);
+      await tracker.addLabels(number, missing);
+      await pause(2000);
+      continue;
+    }
+    if (
+      !before.verdict &&
+      !renewParent &&
+      before.state.status !== "awaiting-review"
     )
       throw new Error(
         "The feedback does not report a complete contract awaiting review.",
       );
-    if (before.issue.subIssues.length && !before.issue.linkTime) {
+
+    // A grant follows the revision notice and the parent's latest link in a
+    // strictly later second.
+    const second = Math.floor(now() / 1000) * 1000;
+    if (
+      !noticePrecedes(
+        before,
+        new Date(second).toISOString().replace(".000Z", "Z"),
+      ) ||
+      Date.parse(before.issue.linkTime) >= second
+    ) {
       await pause(2000);
       continue;
     }
-    if (staleParent) {
-      await connection.issueTracker.removeLabel(number, label);
-      await pause(2000);
-      continue;
-    }
-    if (before.issue.labels.some((name) => readiness.has(name)))
-      throw new Error(
-        "Readiness is already present; remove the stale attempt and review the revision notice again.",
-      );
-    // The validator requires its revision notice in a strictly earlier second.
-    const barrier = Math.max(
-      Date.parse(before.feedback.updatedAt),
-      Date.parse(before.issue.linkTime) || 0,
+    const refusal = await grantRefusal(
+      connection.repository.path,
+      before,
+      sourceConnectionFor,
     );
-    if (Math.floor(now() / 1000) <= Math.floor(barrier / 1000)) {
+    if (refusal) throw new Error(refusal);
+    if (renewParent) {
+      await tracker.removeLabel(number, readyLabel);
       await pause(2000);
       continue;
     }
     break;
   }
-  const chosenModels = companions.filter((name) => name.startsWith("model:"));
-  if (policy.factory && chosenModels.length) {
-    const existing = await connection.issueTracker.labels();
-    for (const name of chosenModels) {
-      if (!existing.some((entry) => entry.name === name))
-        await connection.issueTracker.createLabel({
-          name,
-          color: "5319e7",
-          description: `Factory model: ${name.slice("model:".length)}`,
-        });
-    }
-  }
-  await connection.issueTracker.addLabels(number, [...companions, label]);
+  await provisionLabels(connection, prefix, companions);
+  await tracker.addLabels(number, [...companions, readyLabel]);
   for (;;) {
-    const current = await snapshot(connection, number);
+    const current = await snapshot(connection, number, validatorLogin);
     checkContract(current, revision);
-    const own = current.events.findLast(
-      (event) =>
-        event.action === "added" &&
-        event.label === label &&
-        event.actor?.login === actor.login &&
-        !before.events.some((previous) => previous.id === event.id),
-    );
-    if (own && processed(current)) {
-      if (current.state.rejectionReason)
-        throw new Error(current.state.rejectionReason);
-      if (
-        current.state.status !== "approved" ||
-        current.state.reviewer !== actor.login ||
-        current.state.label !== label ||
-        current.state.reviewEventId !== String(own.id) ||
-        !current.issue.labels.includes(label)
-      )
-        throw new Error(
-          "The validator did not approve this account's readiness event.",
-        );
-      if (parentNeedsReapply(current, label)) {
-        await connection.issueTracker.removeLabel(number, label);
-        await pause(2000);
-        return main(argv, connection, pause, now);
-      }
-      console.log(
-        `Issue #${number}: ${label} approved at ${revision} by @${actor.login}.`,
-      );
-      return 0;
+    if (!current.processed || current.observed === before.observed) {
+      await pause(2000);
+      continue;
     }
-    await pause(2000);
+    const reason =
+      current.verdict?.grant.reason ?? current.state.rejectionReason;
+    if (reason) throw new Error(reason);
+    const grantor = currentGrant(current);
+    if (!grantor)
+      throw new Error(
+        "The validator did not approve the latest readiness application.",
+      );
+    if (parentNeedsReapply(current, readyLabel))
+      return applyReadiness(
+        args,
+        connection,
+        pause,
+        now,
+        validatorLogin,
+        sourceConnectionFor,
+        prefix,
+        triageToRemove,
+      );
+    if (
+      current.verdict &&
+      triageToRemove !== null &&
+      triageToRemove === triageApplication(current)
+    ) {
+      await tracker.removeLabel(number, triageLabel);
+      triageToRemove = null;
+      await pause(2000);
+      continue;
+    }
+    return reportGrant(current, revision, grantor);
   }
 }
 
