@@ -318,18 +318,18 @@ export function projectsLayout(context: LayoutContext): ChannelLayout {
     // a phone too short for a blank row after each project closes them up,
     // except while focus may be on links that take that row
     const per =
-      L.narrow && (projects.length * 3 - 1 <= view || indexOf(focused) >= 0)
+      L.narrow && (projects.length * 3 <= view || indexOf(focused) >= 0)
         ? 3
         : 2;
-    // the selection stays in view
-    listScroll = Math.max(
-      0,
-      Math.min(listScroll, projects.length * per - view),
-    );
+    // the selection stays in view, and the list never scrolls past its end
     const a0 = sel * per;
     const a1 = a0 + per - 1;
     if (a0 - 1 < listScroll) listScroll = Math.max(0, a0 - 1);
     else if (a1 + 1 >= listScroll + view) listScroll = a1 + 2 - view;
+    listScroll = Math.max(
+      0,
+      Math.min(listScroll, projects.length * per - view),
+    );
 
     const A = clip(grid, top, bottom);
     projects.forEach((project, i) => {

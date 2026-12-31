@@ -462,6 +462,19 @@ test("at 320 px every locale names its channel whole and keeps its lists and her
   }
 });
 
+test("a list that fits a short phone shows whole after going back from its last project", async () => {
+  const options = { width: 320, height: 490, reducedMotion: true };
+  await on("/projects/", options, async (tab) => {
+    await idle(tab);
+    await activate(tab, 320, (r) => r.text === "05 HEMICICLO");
+    await tunedTo(tab, "/projects/hemiciclo/");
+    await activate(tab, 320, (r) => r.text === "◄ PROJECTS");
+    const { state } = await tunedTo(tab, "/projects/");
+    assert.match(text(state), /01 REPO STANDARDS/);
+    assert.match(text(state), /► 05 HEMICICLO +\n +Hemiciclo i/);
+  });
+});
+
 test("focused project links fit phone rows in every locale (lutzseverino/receiver#10)", async () => {
   for (const width of [320, 360, 390])
     for (const locale of ["", "es/", "ca/"])
