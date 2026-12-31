@@ -1,14 +1,17 @@
 ---
 name: research
-description: Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.
+description: Investigate primary sources when a brief assigns research, or when the owner asks for research and no other agent can take it.
 ---
 
-A prompt or brief naming this skill is its invocation.
+Do the investigation in this run. Cite the primary source for each claim.
 
-Spin up a **background agent** to do the research, so you keep working while it reads.
-
-Its job:
-
-1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
-2. Write the findings to a single Markdown file, citing each claim's source.
-3. Save it where the repo's documentation rules or existing convention put such notes, such as beside the usage or development topic it serves, and add it to that directory's index, creating the index when those rules require one. If there is no such place, put it somewhere sensible and say where.
+1. Trace claims to official documentation, source code, specifications or
+   first-party APIs. Follow secondary accounts back to the original.
+2. If assigned an artifact and destination, publish it there. For an issue
+   or PR, use `comment`. An issue
+   assignment ends on the issue without a repository file or index edit.
+3. Otherwise, answer the caller. If asked for a file, write it beside the
+   usage or development topic it serves. Follow the installed `documentation`
+   rule or local convention. Add the file to the directory index, creating the index
+   when required. If no convention fits, choose a sensible location and
+   say where.

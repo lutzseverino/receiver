@@ -16,102 +16,42 @@ features, the action for implementation tickets, and the capability being
 specified for specifications. Avoid redundant type prefixes, issue numbers,
 and trailing periods; aim for roughly 72 characters without a hard limit.
 
+Filed requests go through the `triage` skill first.
+
 ## Implementation contracts
 
 A directly authored specification or implementation ticket carries its
 implementation contract in its issue body and needs no intake triage, Agent
-Brief, or category label. A triaged request's contract is its latest Agent
-Brief comment; the intake body and discussion remain context.
+Brief, or category label. A triaged request's contract is its Agent Brief. The
+validator's notice on the issue names the selected source and its revision.
+Category (`type:`) labels never decide either.
 
 Before implementing, read the whole issue, its discussion, its parent
 specification, and its blockers, and clarify contradictions. Start a ticket
 only after its blockers are closed.
 
-Every ticket merges into its base branch on its own, with its checks passing.
+Every ticket's change merges into its base branch on its own, with its checks
+passing. An issue closes when its own acceptance criteria hold. After
+readiness, nobody edits an implementation contract to record progress: progress
+lives in linked pull requests, sub-issue states and comments.
 
-## Triage
+Live evidence is an acceptance criterion of the source ticket; split it into a
+live-acceptance ticket only when its live steps need host access the source
+work does not or its evidence can only exist after the source pull request
+merges. Record the source ticket's live evidence before its pull request
+merges, so its closing reference closes it at merge only after its acceptance
+criteria hold. For the split case, the source ticket closes when its pull
+request merges, and the live-acceptance ticket, blocked by the source ticket,
+closes only on its recorded live acceptance.
 
-Triage routes an intake request by where its uncertainty lies, not by its
-category label. A request is code-bound when its expected result is clear and
-code, logs, or a reproduction can answer the rest. It is intent-bound when an
-open question needs the owner's intent, a policy, or a trade-off they choose,
-as when its brief would otherwise leave an owner question, offer options, or
-set a value nobody chose, including for a bug. Missing evidence or access never
-licenses inventing policy.
-
-The orchestrating agent runs triage and starts a research run, a separate
-agent, for each request. For a code-bound request, the research run verifies
-the claim and posts the Agent Brief. For an intent-bound request, it first
-gathers the facts from the code.
-
-Under the inference test, the orchestrating agent may answer an intent question
-itself only when all three hold: it can cite the answer's source, the owner's
-approved goal for the work, a recorded owner decision or wish, or the owner's
-quoted words, each with its date; the choice is reversible within that work, so
-no value or policy outlives it, and it adds no public name and no breaking
-change; and it changes neither the goal nor the scope. A default, limit,
-timeout, or fallback that persists in the product is never inferred. The brief
-states each inferred answer as behavior, and its triage notes list it with its
-citation under **Inferred intent**. The orchestrating agent lists every
-inferred answer in its next report to the owner, so the owner can veto it. A
-veto is an owner decision, and the brief is revised from it.
-
-Questions it cannot infer go to a separate grilling session with the owner. The
-grill records the owner's decisions and drafts the Agent Briefs in a proposed
-ticket split; it files no issue and applies no readiness. The orchestrating
-agent decides the split: it may merge, split, or drop a draft, or set it aside
-for later work. It files the issues with the grill's briefs, and each issue's
-triage notes record the owner decisions its brief relies on, each with its date
-and where the owner gave it. A recorded decision is not asked again. The
-orchestrating agent never writes a brief it accepts: when its split changes a
-draft substantially, the grill rewrites that brief, and a research run writes
-one only when it needs code facts the grill did not gather.
-
-A grilling session changing a repository's glossary or ADRs works on its own
-branch in a checkout it owns (a worktree or fresh clone), never in a shared
-checkout on the default branch. Each repository whose domain documents change
-gets one pull request through its normal review and merge. The grill's decision
-record and draft briefs stay in the workbench, committed directly to its default
-branch.
-
-The orchestrating agent, never the agent that wrote the brief, then reviews its
-evidence, scope, acceptance criteria, dependencies, and open questions. Passing
-the structure check never makes a brief hold. A brief that leaves owner intent
-open, or disguises it as an implementation choice, an option list, or a
-fallback value, does not hold: questions the inference test cannot settle go to
-the owner, and an unanswered required question blocks acceptance. Any other gap
-goes back to the brief's writer for correction. The orchestrating agent accepts
-a brief that holds by applying readiness to its revision, records its blockers,
-and tells the owner with links. When the revision notice never arrives, or its
-credentials cannot apply readiness, it leaves readiness to the owner and tells
-them under the [comment rules](#comments) instead.
-
-Every question reaches the orchestrating agent first. `needs-info` means
-information is missing: the orchestrating agent answers what it can from code,
-logs, or a reproduction, or under the inference test, and a question for an
-outside reporter still goes to the reporter. A question only the owner can
-answer goes into its decision inbox with its recommendation; the decision inbox
-is the one channel for questions to the owner. When the owner runs triage
-themselves, they are the orchestrating agent.
+Whoever launches the live work asks the owner for host access with a time limit
+and keeps track of the workers using it. Workers never end that access. It ends
+when the last one reports back or the time is up.
 
 ## Readiness
 
-Applying `ready-for-agent` or `ready-for-human` is the review action, and the
-`github-repository-configuration` rules name the roles it needs. After
-revising a contract or posting an Agent Brief, wait for the issue-contract
-workflow's revision notice before applying readiness. Editing a contract removes its readiness. The
-workflow keeps one workflow state label on an issue: authorized readiness or a
-newly applied state replaces the previous one, and an issue left with none gets
-`needs-triage` on every run, even if it has never carried a state. This applies
-to open intake requests, specifications, tickets, and unrecognized issues;
-Wayfinder maps and children stay outside workflow states. The validator's own
-`needs-triage` is a fallback and never supersedes authorized readiness bound to
-the current revision, even when applied after its review. A person's later
-workflow state still supersedes readiness. A closed issue loses `needs-triage`,
-`needs-info`, `ready-for-agent`, `ready-for-human` and every `factory:*` label,
-preserving `wontfix`, category, `model:*`, unrelated labels and feedback.
-Reopening restores no removed labels; normal validation applies.
-A specification or ticket can be ready while its blockers are open.
+Reviewers accept the exact contract revision named in the validator's notice
+and grant `state:ready` with the `triage` skill's command.
 
 ## Development setup
 
@@ -125,31 +65,12 @@ checks documented in the development guide before requesting review.
 
 ## Findings
 
-Every agent run records findings: implementation, release, review, and adoption or update. A
-finding is a defect, gap, or stale instruction the run observed outside the
-work it is responsible for. Fix defects inside the change's responsibility in
-the change. An adoption run's own contextual work in the adopting repository
-is not a finding.
-
-Before filing, check for an open issue that already reports the finding and
-link it instead of creating a duplicate. Otherwise, open one issue per finding
-through the target repository's issue forms, labelled `needs-triage`. File it
-in the repository responsible for the affected material or tooling. Each issue
-cites the run's pull request or issue and distinguishes what the run observed
-from what it only read in code. Leave the issues to triage.
-
-Link every filed or existing issue in this order:
-
-1. A run with a pull request links them from a comment on that pull request.
-   For adoption, use its check-outcomes comment.
-2. A run without a pull request links them from the issue it was working on,
-   if there is one, such as a release run's planning issue.
-3. Only a run with neither a pull request nor an issue lists them in its final
-   message.
-
-If filing fails, list each unfiled finding in the same place the links would
-go, name its target repository, and state that it was not filed. Findings never
-block or delay the run's pull request or other work.
+Note what you notice outside the work in the pull request body or the run's
+result. Open an issue only when it blocks an active goal, does harm (security,
+data loss, a broken default branch) or comes up in a later review round. Look
+for an existing issue first and give a new one `state:triage`, in the
+repository it concerns. Record a person's idea as an issue only when they ask.
+A factory run returns findings in its result.
 
 ## Titles and commits
 
@@ -175,49 +96,32 @@ For attribution, follow [Agents on the maintainer's account](#agents-on-the-main
 ## Agents on the maintainer's account
 
 An agent working on the maintainer's account may comment, file issues, open and
-merge pull requests, and apply labels as the installed
-[GitHub repository configuration rules](rules/github-repository-configuration.md)
-and, where applicable, [factory workflow rules](rules/factory-workflow.md) allow;
-the [readiness](#readiness), [credential](#credentials), and [merge](#merging)
-gates still apply.
+merge pull requests, and apply labels. The [readiness](#readiness),
+[credential](#credentials), and [merge](#merging) gates still apply. On any
+account, use the `comment` skill for what you post and for questions only the
+owner can answer.
 
-The disclaimer below starts every agent-written comment and every agent-filed
-issue body (using the triage variant during triage), while the attribution ban
-forbids crediting an agent, model or tool in commits and pull request titles and
-bodies and never applies to comments.
-
-Start with the disclaimer line, `>` included, followed by a blank line:
-
-```markdown
-> _This was generated by AI._
-```
-
-During triage, use the [triage skill](.agents/skills/triage/SKILL.md)'s variant:
-
-<!-- prettier-ignore -->
-```markdown
-> *This was generated by AI during triage.*
-```
-
-Pull request titles and bodies are exempt from the disclaimer; review request
-comments follow the [GitHub rules](rules/github-repository-configuration.md#review-request-comments)
-instead.
-
-Under the attribution ban, omit every `Co-authored-by:` trailer, for any
-co-author, including people and bots; any "Generated with …" or "Generated by …"
-attribution line; and agent session links.
-The merging account already records who did the work.
+The attribution ban forbids crediting an agent, model or tool in commits and
+pull request titles and bodies, and never applies to comments. Under it, omit
+every `Co-authored-by:` trailer, for any co-author, including people and bots;
+any "Generated with …" or "Generated by …" attribution line; and agent session
+links. The merging account already records who did the work.
 
 ## Pull requests
+
+Use `implement`, then `babysit` through merge. For drafts needing review,
+a separate agent runs `babysit`. Address hand-backs on the same draft.
 
 Keep each pull request focused. Describe the problem and resulting change,
 report the checks you ran and their outcomes, and link the relevant issue.
 A pull request that finishes its issue links it with a closing reference, such
 as `Closes #123`, so merging it closes the issue. A pull request that does only
 part of an issue's work links it without a closing reference, such as
-`Part of #123`. A closing reference closes the issue only when the pull request
-merges into the default branch; with another base branch, whoever merges closes
-the issue after the merge. If the work finished the issue, close it.
+`Part of #123`. A source pull request links its live-acceptance ticket this
+way, because a merge never closes one. A closing reference closes the issue
+only when the pull request merges into the default branch; with another base
+branch, whoever merges closes the issue after the merge. If the work finished
+the issue, close it.
 
 A Direct change is work without a ticket, requested by the maintainer in a
 thread or making a minor correction, such as a typo, broken link, or formatting
@@ -240,10 +144,57 @@ holds unrelated uncommitted edits, run them in a clean checkout of that commit,
 such as a temporary Git worktree. Run a check that reads a diff, such as
 `git diff --check`, over the whole change against the base.
 
+Exception: when a local run of the required checks command on the final commit
+is cut off by the run's own command bound, with no check failing before the
+cut-off, opening may proceed if the trusted required-check declaration places
+the checks at `github` or `runner`, as [Worker handoff](#worker-handoff)
+determines. That environment's required checks decide the head. Any real
+failure before the cut-off still blocks opening. At `self-reported`, complete
+the full local run before opening; the review run's reruns there also remain
+full.
+
 For an ordinary pull request, write the body with the `pr` skill. For an
 adoption pull request, use the adoption record as described below.
 
+### Worker handoff
+
+Before worker handoff, the location's handoff results must pass on the latest
+pushed PR head, except for a step the environment performs after the run.
+Required names come from pinned trusted default-branch `.github/required-checks.json`,
+and so does the location: a
+declaration naming `Runner checks` means `runner`, one naming `Review rerun`
+means `self-reported`, and any other means `github`. No run reads the
+selection. Each location runs the required command, and the handoff needs:
+
+- `github`: the required hosted check results on that head.
+- `runner`: the runner's `Runner checks` and `PR metadata` statuses on that head.
+- `self-reported`: the worker's own result of the required command on that
+  head, plus `PR metadata` from the PR metadata entry point, run after the last
+  body edit. The handoff never waits on `Review rerun`, and the worker never
+  posts it. The Delivery subsection states that the checks are self-reported,
+  with the full head SHA, the command and its outcome.
+
+A head change invalidates earlier evidence. Run-performed gates reject pending,
+missing, failing, unavailable or unrun results. Unavailable Actions cannot
+substitute a local pass for configured runner results. Fix and revalidate or
+follow blocked/failure delivery rules, naming checks and reasons. Add no timeout,
+fallback or bypass.
+
+Record the full head SHA, trusted declaration revision, location, required command,
+names and outcomes in the body's `### Delivery` record, in the `pr` skill's
+format, and keep it current on each push. Draft-to-separate-review and no-review handoffs
+both retain review/merge ownership and gates.
+
+Self-reported success requires the independent review run, another agent and
+sandbox, to rerun the same command on the current head before merging, and on
+every head pushed during delivery, through `babysit`; only that run
+posts `Review rerun`. The worker report cannot replace that rerun or clear
+designated owner review.
+
 ### Adoption pull requests
+
+A repository with a `.repo-standards.json` updates with an ordinary pull request,
+and the rest of this section doesn't apply to it.
 
 An adoption pull request holds only one completed Repository Standards adoption or
 update run. Record the pinned
@@ -263,16 +214,15 @@ if absent. Then optionally append one `## Related issue` section outside the
 byte-preserved record, using the ordinary closing or partial-work reference.
 Squash with the complete PR body, including that relationship.
 Post one check-outcomes comment with the repository's own
-validation outcomes, confirmation of the recorded ready-to-commit verdict, and findings
-links or unfiled findings under the
+validation outcomes, confirmation of the recorded ready-to-commit verdict, and
+out-of-scope notes and opened issue links under the
 [findings rule](#findings).
-Write the check-outcomes comment under the [comment rules](#comments).
 
 The Repository Standards update action uses `chore!:` titles and includes
 Impact and Migration sections for major advances and breaking `0.x` minor
 advances of either pin.
 
-For adoption or update findings, use these target repositories:
+For issues an adoption or update run opens, use these target repositories:
 
 - For the standards source's guidance, discovery, checks, fixes, installed
   files, or drafter, use the source repository identified by the source URL in
@@ -282,68 +232,47 @@ For adoption or update findings, use these target repositories:
 
 ### Merging
 
-Before delivery, read applicable installed rules for merge ownership and
-owner review. When they assign the merge to another agent, the worker records
-the prescribed PR handoff and stops without merging. The designated merging
-agent resumes delivery from that handoff, enforcing those rules on the current
-head alongside the conditions below.
+The `babysit` skill merges. A worker who hands the merge to another agent
+records the handoff in the body's Delivery subsection and stops, and the
+merging agent resumes from it.
 
 Merge a pull request once every required check passes on its latest head and
-every review thread is answered with its fix or a reasoned decline under the
-[comment rules](#comments). Checks must include the current default branch
-under GitHub's up-to-date-branch enforcement; unconfirmed enforcement stops unattended merging. The
-`github-repository-configuration` rules define freshness, passing checks and
-reviewer policy.
+every review thread is answered with its fix or a reasoned decline. By the
+location the
+[worker handoff](#worker-handoff) tells, merge needs: at `github`, the hosted
+checks; at `runner`, `Runner checks` and `PR metadata`; at `self-reported`, the
+review run's `Review rerun` plus `PR metadata`. Only merge requires
+`Review rerun`. Checks must include the current default branch,
+under a GitHub rule wherever available. The merging agent verifies it
+immediately before merging, with the accepted concurrent-base race where the
+plan has no rule or the account can bypass it.
 Squash-merge pull requests into their base branch, passing the subject
 `<title> (#<number>)` and the current PR body explicitly, with the body passed
 byte for byte through a file or stdin. GitHub's default squash message must
 never apply, because it can add co-author trailers. Preserve issue references
 and breaking-change explanations in the final message.
 
-Fix a review finding about a defect in what the change is responsible for.
-Decline a finding that does not hold. A real finding may also be declined when
-it is outside the change's ticket or scope; when it guards a rule another layer
-owns, such as by duplicating that layer's validation; or when it guards against
-the owner misconfiguring files only the owner writes, or a component corrupting
-state it owns itself, which lie outside the threat model. Answer a decline with
-its reason in its review thread under the [comment rules](#comments). Record real findings declined because they
-are outside the change's ticket or scope, or because another layer owns the
-rule they guard, under the [findings rule](#findings). Do not file findings
-declined because they do not hold or lie outside the threat model.
+A review is advice. Act on what matters, meet written requirements or take them
+to the owner, and say what you decline and why.
 
 ## Credentials
 
-An agent run uses only the credentials it was given. It never looks for, tests,
-or uses another identity, whether a token, a CLI login, an environment variable,
-a connector, or an app, including one reached through the agent provider's own
-login. Searching for one, such as listing credential environment variables or
-probing other `gh` configurations, counts as looking. When a push, merge, or API
-call is refused for permission, the refusal stands: the agent stops and asks
-the owner, as for any answer only the owner can give, and never retries under
-another identity.
+Use only supplied credentials. Never look for, test or use another identity,
+including tokens, CLI logins, environment variables, connectors, apps or the
+agent provider's own login. Searching, such as listing credential variables or
+probing other `gh` configurations, counts as looking. Never retry a
+permission-refused call; both cases below retain these bans.
 
-## Comments
+A refused write, such as a push or merge, stops the run with an owner handoff,
+as does a refused read the work depends on. The work depends on a read when
+any step the run must complete uses its result: implementation contracts,
+issues and blockers; check, review, readiness and merge gate evidence,
+including branch protection and rulesets; state behind writes; and every read
+made by scripts the run's skill directs. A read the run cannot show to be
+unneeded counts as one the work depends on.
 
-When an agent needs an answer only the owner can give, post the question as one
-issue comment under these rules, and stop without a pull request if none is open,
-or leaving the open pull request unmerged and linked from the question. Work
-without an issue asks on its pull request instead. This owner handoff ends the
-agent's babysitting of the pull request. The agent neither closes the pull
-request nor waits for the answer. Subsequent continuation follows applicable
-installed rules. The orchestrating agent reads the question
-first: when it can answer under the [triage](#triage) inference test, it
-answers on the issue; otherwise it puts the question in its decision inbox.
-
-If the answer changes the implementation contract, have a separate writer edit
-it; await its validator notice, independent review and renewed readiness before
-continuation.
-
-An agent comments on an issue or pull request to record a decision, an outcome,
-or a question that needs an answer, never to narrate progress. Consolidate
-everything the agent has to say on one occasion into one comment.
-
-For disclaimers and attribution, follow
-[Agents on the maintainer's account](#agents-on-the-maintainers-account).
-
-Comments, issue and pull request titles, and their bodies never contain secret,
-token, or credential values. Write `<REDACTED>` in their place.
+A refused read the work does not depend on ends no run: continue without its
+result, never repeat it. Record its method, endpoint, platform refusal message
+and what could not be learned in the final report (factory run result) and any
+worker handoff, without tokens or credential values. Add no comment occasion;
+keep this record out of the internal review template.

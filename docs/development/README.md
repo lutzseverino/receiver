@@ -18,12 +18,10 @@ Prerequisites:
   `google-chrome-stable`, `google-chrome`, `chromium` or `chromium-browser` on
   `PATH`, or the macOS app; set `SITE_BROWSER` to another executable.
 
-After cloning, install the site's dependencies and the pinned Repository
-Standards CLI from the repository root:
+After cloning, install the site's dependencies from the repository root:
 
 ```sh
 pnpm install
-npm ci --ignore-scripts --prefix .repo-standards/runtime
 ```
 
 The site uses these tools: Astro 7 with React 19 for static rendering,
@@ -52,7 +50,7 @@ pass:
 
 ```sh
 pnpm validate
-.repo-standards/runtime/node_modules/.bin/repo-standards check --json
+node operations/repo-canon.mjs check
 ```
 
 `pnpm validate` runs `ui:check`, `check`, `lint` and `format:check` in parallel

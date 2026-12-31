@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "checks": ["PR metadata", "validate (node 24)", "validate (node 26)"]
+}
